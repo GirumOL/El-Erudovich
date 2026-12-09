@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>El Erudito - Edición Familiar</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: #121722; color: #f4f1ea; height: 100vh; display: grid; grid-template-columns: 1fr 340px; gap: 14px; padding: 14px; overflow: hidden; }
+    .board-wrapper { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+    .board { position: relative; width: min(94vh, 100%); height: min(94vh, 100%); display: grid; grid-template-columns: repeat(11, 1fr); grid-template-rows: repeat(11, 1fr); gap: 4px; background: #232a3b; padding: 8px; border-radius: 18px; box-shadow: 0 20px 55px rgba(0,0,0,0.55); }
+    .pasadizos-svg { position: absolute; inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); pointer-events: none; z-index: 2; }
+    .tile { position: relative; border-radius: 8px; padding: 4px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700; border: 2px solid rgba(255,255,255,0.22); z-index: 1; user-select: none; }
+    .tile.active-tile { outline: 3px solid #fff; box-shadow: 0 0 16px #fff; z-index: 4; }
+    .cat-INICIO { background: linear-gradient(135deg, #ffd166, #f77f00); color: #1b1b1b; }
+    .cat-SECUENCIA { background: #4ea8de; color: #071926; }
+    .cat-ASOCIACION { background: #ef476f; color: #fff; }
+    .cat-EN_COMUN { background: #52b788; color: #062114; }
+    .cat-APROXIMACION { background: #ffd166; color: #2b2100; }
+    .tile-top { width: 100%; display: flex; justify-content: space-between; font-size: 9px; opacity: 0.85; }
+    .tile-bet { font-size: 12px; font-weight: 800; }
+    .tile-badge { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 900; box-shadow: 0 2px 5px rgba(0,0,0,0.45); }
+    .badge-S { background: #9b5de5; color: #fff; }
+    .badge-E { background: #111; color: #ffd166; border: 2px solid #ffd166; }
+    .pawns { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; min-height: 16px; z-index: 5; }
+    .pawn { width: 15px; height: 15px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.65); }
+    .center-area { grid-column: 2 / 11; grid-row: 2 / 11; background: #141925; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; position: relative; z-index: 3; overflow-y: auto; border: 1px solid rgba(255,255,255,0.08); }
+    h1.logo { font-size: 1.9rem; letter-spacing: 2px; color: #ffd166; margin-bottom: 4px; }
+    .room-badge { display: inline-block; background: #28324a; color: #ffd166; font-family: monospace; font-size: 1.25rem; font-weight: 900; padding: 5px 16px; border-radius: 10px; letter-spacing: 3px; margin: 6px 0; }
+    .qr-box { background: #fff; padding: 10px; border-radius: 14px; margin: 8px 0; display: inline-block; }
+    .qr-box img { display: block; width: 165px; height: 165px; }
+    .url-pill { background: #232b3e; padding: 6px 12px; border-radius: 999px; font-family: monospace; font-size: 0.82rem; color: #90e0ef; margin-bottom: 10px; max-width: 95%; word-break: break-all; }
+    .themes-wrap { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 8px 0 12px; max-width: 96%; }
+    .theme-chip { padding: 6px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid rgba(255,255,255,0.2); background: #1e2536; color: #9aa6c2; cursor: pointer; }
+    .theme-chip.active { background: #52b788; color: #062114; border-color: #52b788; }
+    .btn { background: #ffd166; color: #111; border: none; padding: 11px 22px; font-size: 0.98rem; font-weight: 800; border-radius: 10px; cursor: pointer; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-sm { padding: 7px 12px; font-size: 0.82rem; }
+    .btn-danger { background: #ef476f; color: #fff; }
+    .btn-sec { background: #2c354c; color: #fff; }
+    .turn-banner { padding: 7px 18px; border-radius: 999px; font-weight: 800; font-size: 1rem; margin-bottom: 8px; display: inline-flex; align-items: center; gap: 8px; }
+    .pot-box { font-size: 1.35rem; font-weight: 900; color: #ffd166; margin: 4px 0 10px; }
+    .dice-row { display: flex; gap: 12px; margin: 8px 0; }
+    .die { width: 48px; height: 48px; background: #fff; color: #111; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 900; }
+    .question-card { background: #1e2537; border: 2px solid rgba(255,255,255,0.12); border-radius: 14px; padding: 15px; width: 94%; text-align: left; }
+    .q-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px; }
+    .q-cat { font-size: 0.82rem; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; }
+    .q-tema { font-size: 0.78rem; background: #2d3750; padding: 3px 10px; border-radius: 999px; color: #90e0ef; font-weight: 700; }
+    .q-title { font-size: 1.1rem; font-weight: 700; margin-bottom: 10px; }
+    .q-list { list-style: none; display: grid; gap: 5px; }
+    .q-list li { background: rgba(255,255,255,0.06); padding: 6px 11px; border-radius: 8px; font-size: 0.92rem; }
+    .cols-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .sidebar { display: flex; flex-direction: column; gap: 12px; height: 100%; overflow: hidden; }
+    .panel { background: #1e2536; border-radius: 14px; padding: 14px; border: 1px solid rgba(255,255,255,0.08); }
+    .team-card { background: #141925; border-radius: 10px; padding: 10px 12px; margin-top: 8px; border-left: 6px solid #fff; }
+    .team-card.is-turn { box-shadow: 0 0 0 2px #ffd166; }
+    .team-card.eliminated { opacity: 0.45; }
+    .team-header { display: flex; justify-content: space-between; font-weight: 800; }
+    .team-stats { display: flex; justify-content: space-between; margin-top: 5px; font-size: 0.88rem; color: #cfd6e6; }
+    .coins { color: #ffd166; font-weight: 800; }
+    .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 0.76rem; margin-top: 8px; }
+    .leg-item { display: flex; align-items: center; gap: 6px; }
+    .leg-dot { width: 12px; height: 12px; border-radius: 3px; }
+    .logs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: 0.82rem; color: #c5cde0; }
+    .log-entry { background: rgba(255,255,255,0.04); padding: 6px 8px; border-radius: 6px; }
+    .aprox-grid { display: grid; gap: 7px; margin-top: 8px; }
+    .aprox-row { display: flex; justify-content: space-between; background: rgba(255,255,255,0.06); padding: 8px 12px; border-radius: 8px; }
+    .aprox-winner { background: rgba(82, 183, 136, 0.28); border: 1px solid #52b788; }
+    input.code-input { background: #141925; border: 1px solid #3c4866; color: #fff; padding: 10px; border-radius: 8px; font-size: 1rem; text-transform: uppercase; width: 130px; text-align: center; letter-spacing: 3px; }
+  </style>
+</head>
+<body>
+  <div class="board-wrapper">
+    <div class="board" id="board">
+      <svg class="pasadizos-svg" id="pasadizosSvg" viewBox="0 0 1100 1100"></svg>
+      <div class="center-area" id="centerArea"></div>
+    </div>
+  </div>
+  <div class="sidebar">
+    <div class="panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+        <h3>Equipos</h3>
+        <div style="display:flex; gap:6px;">
+          <button class="btn btn-sm btn-sec" id="soundBtn" onclick="toggleSound()">🔊</button>
+          <button class="btn btn-sm btn-danger" onclick="if(state && confirm('¿Reiniciar esta mesa?')) socket.emit('resetGame')">Reiniciar</button>
+        </div>
+      </div>
+      <div id="teamsList"></div>
+      <div class="legend">
+        <div class="leg-item"><span class="leg-dot" style="background:#4ea8de"></span>Secuencia</div>
+        <div class="leg-item"><span class="leg-dot" style="background:#ef476f"></span>Asociación</div>
+        <div class="leg-item"><span class="leg-dot" style="background:#52b788"></span>En Común</div>
+        <div class="leg-item"><span class="leg-dot" style="background:#ffd166"></span>Aproximación</div>
+      </div>
+    </div>
+    <div class="panel" style="flex:1; display:flex; flex-direction:column; overflow:hidden;">
+      <h3 style="margin-bottom:8px;">Bitácora de Partida</h3>
+      <div class="logs" id="logs"></div>
+    </div>
+  </div>
+<script>
+const socket = io();
+let roomInfo = { roomId: '', joinUrl: '', qrDataUrl: '' };
+let state = null;
+let muted = false;
+let audioCtx = null;
+
+setInterval(() => fetch('/health').catch(() => {}), 4 * 60 * 1000);
+
+function ensureAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function toggleSound() { muted = !muted; document.getElementById('soundBtn').innerText = muted ? '🔇' : '🔊'; }
+function playBeep(freq, dur, delay = 0, type = 'triangle', gainVal = 0.14) {
+  if (muted) return;
+  ensureAudio();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type; osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+  gain.gain.setValueAtTime(gainVal, audioCtx.currentTime + delay);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + dur);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(audioCtx.currentTime + delay); osc.stop(audioCtx.currentTime + delay + dur);
+}
+function playSound(name) {
+  if (!name || muted) return;
+  if (name === 'dice') { playBeep(260, 0.06, 0); playBeep(320, 0.06, 0.07); playBeep(400, 0.08, 0.14); }
+  else if (name === 'good') { playBeep(523, 0.12, 0); playBeep(659, 0.12, 0.1); playBeep(784, 0.22, 0.2); }
+  else if (name === 'bad') { playBeep(220, 0.18, 0, 'sawtooth', 0.09); playBeep(165, 0.28, 0.16, 'sawtooth', 0.09); }
+  else if (name === 'coin') { playBeep(987, 0.09, 0); playBeep(1318, 0.25, 0.09); }
+  else if (name === 'win') { [523, 659, 784, 1046].forEach((f, i) => playBeep(f, 0.22, i * 0.12)); }
+}
+
+const savedRoom = sessionStorage.getItem('erudito_board_room');
+if (savedRoom) socket.emit('attachBoard', { roomId: savedRoom, origin: window.location.origin, hostname: window.location.hostname });
+
+socket.on('roomNotFound', () => { sessionStorage.removeItem('erudito_board_room'); state = null; renderWelcome(); });
+socket.on('roomInfo', (info) => { roomInfo = info; sessionStorage.setItem('erudito_board_room', info.roomId); if (state) render(); });
+socket.on('state', (newState) => { state = newState; if (state.lastSound) playSound(state.lastSound); render(); });
+
+function createNewRoom() { ensureAudio(); socket.emit('createRoom', { origin: window.location.origin, hostname: window.location.hostname }); }
+function joinExistingBoard() {
+  ensureAudio();
+  const code = document.getElementById('boardCodeInput').value.trim().toUpperCase();
+  if (code) socket.emit('attachBoard', { roomId: code, origin: window.location.origin, hostname: window.location.hostname });
+}
+
+function getTileGridPos(index) {
+  if (index <= 10) return { col: index + 1, row: 1 };
+  if (index <= 19) return { col: 11, row: (index - 10) + 1 };
+  if (index <= 30) return { col: 11 - (index - 20), row: 11 };
+  return { col: 1, row: 11 - (index - 30) };
+}
+function getTileCenterSVG(index) { const { col, row } = getTileGridPos(index); return { x: (col - 0.5) * 100, y: (row - 0.5) * 100 }; }
+
+const CAT_LABELS = { INICIO: 'INICIO', SECUENCIA: 'SEC', ASOCIACION: 'ASOC', EN_COMUN: 'COMÚN', APROXIMACION: 'APROX' };
+const CAT_FULL = { SECUENCIA: 'Secuencia', ASOCIACION: 'Asociación', EN_COMUN: 'En Común', APROXIMACION: 'Aproximación' };
+const THEME_NAMES = {
+  CINE_SERIES: '🎬 Cine y Series', MUSICA: '🎵 Música', ARGENTINA: '🇦🇷 Cultura Argentina',
+  DEPORTES: '⚽ Deportes', CULTURA_POP: '📺 TV y Cultura Pop', HISTORIA_MUNDO: '🌍 Historia y Mundo', CIENCIA_VIDA: '🔬 Ciencia y Cotidiano'
+};
+
+function renderWelcome() {
+  document.getElementById('centerArea').innerHTML = `
+    <h1 class="logo" style="font-size:2.4rem;">EL ERUDITO</h1>
+    <p style="color:#b8c2d8; max-width:440px; margin:8px 0 18px;">
+      Edición familiar online: Cine, Música, Cultura Argentina, Deportes y Cultura General para todas las generaciones.
+    </p>
+    <button class="btn" style="font-size:1.15rem; padding:14px 30px;" onclick="createNewRoom()">🎲 Crear Nueva Mesa</button>
+    <div style="margin-top:22px; display:flex; align-items:center; gap:8px;">
+      <input id="boardCodeInput" class="code-input" maxlength="4" placeholder="SALA" />
+      <button class="btn btn-sec" onclick="joinExistingBoard()">Abrir Mesa</button>
+    </div>
+  `;
+}
+
+function render() {
+  if (!state) return renderWelcome();
+  const boardEl = document.getElementById('board');
+  boardEl.querySelectorAll('.tile').forEach(el => el.remove());
+  const currentTeam = state.teams[state.turnTeamIndex];
+
+  state.board.forEach(tile => {
+    const pos = getTileGridPos(tile.id);
+    const div = document.createElement('div');
+    div.className = `tile cat-${tile.category}`;
+    if (state.started && currentTeam && currentTeam.posicion === tile.id) div.classList.add('active-tile');
+    div.style.gridColumn = pos.col; div.style.gridRow = pos.row;
+    const pStart = state.pasadizos.find(p => p.start === tile.id);
+    const pEnd = state.pasadizos.find(p => p.end === tile.id);
+    let pasTag = pStart ? `↗${pStart.end}` : (pEnd ? `↙${pEnd.start}` : '');
+    div.innerHTML = `
+      <div class="tile-top"><span>${tile.id}</span><span>${pasTag || CAT_LABELS[tile.category]}</span></div>
+      <div class="tile-bet">${tile.special === 'INICIO' ? '★ INICIO' : '$' + tile.maxBet}</div>
+      <div class="pawns"></div>
+      ${tile.special === 'S' ? '<div class="tile-badge badge-S">S</div>' : ''}
+      ${tile.special === 'E' ? '<div class="tile-badge badge-E">E</div>' : ''}
+    `;
+    const pawnsBox = div.querySelector('.pawns');
+    state.teams.filter(t => !t.eliminated && t.posicion === tile.id).forEach(t => {
+      const p = document.createElement('div'); p.className = 'pawn'; p.style.background = t.color; pawnsBox.appendChild(p);
+    });
+    boardEl.appendChild(div);
+  });
+
+  document.getElementById('pasadizosSvg').innerHTML = `
+    <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#90e0ef" /></marker></defs>
+    ${state.pasadizos.map(p => {
+      const a = getTileCenterSVG(p.start); const b = getTileCenterSVG(p.end);
+      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#90e0ef" stroke-width="5" stroke-dasharray="10,7" opacity="0.55" marker-end="url(#arrow)" />`;
+    }).join('')}
+  `;
+  renderCenter();
+  renderSidebar();
+}
+
+function renderCenter() {
+  const center = document.getElementById('centerArea');
+  const currentTeam = state.teams[state.turnTeamIndex];
+
+  if (!state.started) {
+    center.innerHTML = `
+      <h1 class="logo">EL ERUDITO</h1>
+      <div class="room-badge">SALA: ${roomInfo.roomId || state.roomId}</div>
+      ${roomInfo.qrDataUrl ? `<div class="qr-box"><img src="${roomInfo.qrDataUrl}" alt="QR" /></div>` : ''}
+      <div class="url-pill">${roomInfo.joinUrl || ''}</div>
+      <div style="font-size:0.82rem; color:#b8c2d8;">Temáticas activas (${state.activeQuestionCount} preguntas):</div>
+      <div class="themes-wrap">
+        ${state.availableThemes.map(th => `<button class="theme-chip ${state.selectedThemes.includes(th.id) ? 'active' : ''}" onclick="socket.emit('toggleTheme', { themeId: '${th.id}' })">${th.label}</button>`).join('')}
+      </div>
+      <button class="btn" ${state.teams.length < 2 ? 'disabled' : ''} onclick="ensureAudio(); socket.emit('startGame')">
+        ${state.teams.length < 2 ? `Esperando equipos (${state.teams.length}/4)...` : `¡Comenzar Partida! (${state.teams.length} equipos)`}
+      </button>
+    `;
+    return;
+  }
+
+  if (state.phase === 'GAME_OVER') {
+    const winner = state.teams.find(t => t.id === state.winnerId);
+    center.innerHTML = `
+      <h1 class="logo" style="font-size:2.3rem;">🏆 ¡TENEMOS GANADOR!</h1>
+      <div style="font-size:1.8rem; font-weight:900; margin:12px 0; color:${winner?.color || '#fff'}">${winner?.name}</div>
+      <p style="margin-bottom:18px;">Consiguió las 4 monedas "El Erudito" con $${winner?.plata}.</p>
+      <button class="btn" onclick="socket.emit('resetGame')">Jugar Otra Vez</button>
+    `;
+    return;
+  }
+
+  const diceHtml = state.lastDice ? `<div class="dice-row"><div class="die">${state.lastDice[0]}</div><div class="die">${state.lastDice[1]}</div></div>` : '';
+  let bodyHtml = '';
+
+  if (state.phase === 'TIRAR_DADOS') {
+    bodyHtml = `<p style="font-size:1.15rem;">Pregunta ${state.consecutiveTurns + 1} de 3</p><p style="color:#9aa6c2; margin-top:6px;">Tirando los dados desde el celular...</p>`;
+  } else if (state.phase === 'DEFINIR_APUESTA') {
+    const tile = state.board[currentTeam.posicion];
+    bodyHtml = `
+      ${diceHtml}
+      <p style="font-size:1.05rem;">Casillero <strong>#${tile.id}</strong> — <strong>${tile.special === 'INICIO' ? 'Elección libre' : CAT_FULL[state.activeCategory]}</strong> (Máx $${tile.maxBet})</p>
+      ${state.justDrewLuckyCard ? `<div style="background:#3c2359; border:1px solid #c77dff; padding:10px 14px; border-radius:10px; margin:10px 0;">🍀 Carta de la Suerte: <strong>${state.justDrewLuckyCard.card.titulo}</strong> — ${state.justDrewLuckyCard.card.desc}</div>` : ''}
+      <p style="color:#9aa6c2; margin-top:8px;">Eligiendo rival y apuesta en el celular...</p>
+    `;
+  } else if (state.phase === 'PREGUNTA' && state.currentQuestion) {
+    const q = state.currentQuestion;
+    const rival = state.teams.find(t => t.id === state.rivalTeamId);
+    let qContent = '';
+    if (q.items) qContent = `<ul class="q-list">${q.items.map((it, i) => `<li><strong>${String.fromCharCode(65 + i)}.</strong> ${it}</li>`).join('')}</ul>`;
+    else if (q.colA && q.colB) qContent = `<div class="cols-2"><ul class="q-list">${q.colA.map((it, i) => `<li><strong>${i + 1}.</strong> ${it}</li>`).join('')}</ul><ul class="q-list">${q.colB.map((it, i) => `<li><strong>${String.fromCharCode(65 + i)}.</strong> ${it}</li>`).join('')}</ul></div>`;
+    bodyHtml = `
+      <div class="pot-box">💰 Pozo en juego: $${state.pot}</div>
+      <div class="question-card">
+        <div class="q-meta"><span class="q-cat">${CAT_FULL[state.activeCategory]} • Valida: ${rival.name}</span><span class="q-tema">${THEME_NAMES[q.tema] || ''}</span></div>
+        <div class="q-title">${q.consigna}</div>
+        ${qContent}
+      </div>
+    `;
+  } else if (state.phase === 'APROXIMACION_RESPUESTAS' && state.currentQuestion) {
+    const active = state.teams.filter(t => !t.eliminated);
+    bodyHtml = `
+      <div class="pot-box">💰 Pozo en juego: $${state.pot + state.aproximacionRemainder}</div>
+      <div class="question-card">
+        <div class="q-meta"><span class="q-cat" style="color:#ffd166;">Aproximación (Juegan todos)</span><span class="q-tema">${THEME_NAMES[state.currentQuestion.tema] || ''}</span></div>
+        <div class="q-title">${state.currentQuestion.consigna}</div>
+        <div class="aprox-grid">${active.map(t => `<div class="aprox-row"><span>${t.name}</span><span>${state.aproxSubmittedIds.includes(t.id) ? '✅ Enviado' : '⏳ Pensando...'}</span></div>`).join('')}</div>
+      </div>
+    `;
+  } else if (state.phase === 'APROXIMACION_REVELADA' && state.aproxResult) {
+    const r = state.aproxResult;
+    bodyHtml = `
+      <div class="question-card">
+        <div class="q-cat" style="color:#ffd166;">Resultado</div>
+        <div class="q-title">Respuesta exacta: <span style="color:#52b788;">${r.target} ${r.unidad}</span></div>
+        <div class="aprox-grid">${r.guesses.map(g => `<div class="aprox-row ${g.isWinner ? 'aprox-winner' : ''}"><strong>${g.name}</strong><span>${g.guess} ${g.isWinner ? `🏆 (+$${r.share})` : ''}</span></div>`).join('')}</div>
+        ${r.newRemainder > 0 ? `<p style="margin-top:8px; font-size:0.84rem; color:#ffd166;">Resto en mesa: $${r.newRemainder}</p>` : ''}
+      </div>
+      <p style="color:#9aa6c2; margin-top:8px;">${currentTeam.name} toca "Continuar" en su celular.</p>
+    `;
+  } else if (state.phase === 'POST_PREGUNTA_COMPRA') {
+    bodyHtml = `<p style="font-size:1.1rem;">🪙 ${currentTeam.name} decide si compra 1 moneda por $1000 en su celular.</p>`;
+  }
+
+  center.innerHTML = `<div class="turn-banner" style="background:${currentTeam.color}; color:#fff;">Turno de ${currentTeam.name}</div>${bodyHtml}`;
+}
+
+function renderSidebar() {
+  const currentTeam = state.teams[state.turnTeamIndex];
+  document.getElementById('teamsList').innerHTML = state.teams.map(t => {
+    const isTurn = state.started && currentTeam && currentTeam.id === t.id;
+    return `
+      <div class="team-card ${isTurn ? 'is-turn' : ''} ${t.eliminated ? 'eliminated' : ''}" style="border-left-color:${t.color}">
+        <div class="team-header"><span>${t.name} ${t.eliminated ? '(Eliminado)' : ''}</span><span>$${t.plata}</span></div>
+        <div class="team-stats"><span class="coins">🪙 ${t.monedas} / 4 monedas</span><span>Casillero #${t.posicion}</span></div>
+      </div>
+    `;
+  }).join('');
+  document.getElementById('logs').innerHTML = state.logs.map(l => `<div class="log-entry">${l}</div>`).join('');
+}
+renderWelcome();
+</script>
+</body>
+</html>

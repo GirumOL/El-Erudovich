@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>El Erudito - Mi Celular</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: #121722; color: #f4f1ea; min-height: 100vh; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .card { background: #1e2536; border-radius: 14px; padding: 16px; border: 1px solid rgba(255,255,255,0.08); }
+    h1 { color: #ffd166; text-align: center; font-size: 1.6rem; }
+    h2 { font-size: 1.12rem; margin-bottom: 10px; }
+    label { display: block; font-size: 0.9rem; color: #b8c2d8; margin-bottom: 6px; }
+    input[type="text"], input[type="number"], select { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #39445e; background: #121722; color: #fff; font-size: 1.05rem; margin-bottom: 12px; }
+    .colors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+    .color-opt { height: 44px; border-radius: 10px; border: 3px solid transparent; cursor: pointer; }
+    .color-opt.selected { border-color: #fff; transform: scale(1.06); }
+    .color-opt.taken { opacity: 0.25; pointer-events: none; }
+    .btn { width: 100%; padding: 14px; border-radius: 12px; border: none; font-size: 1.05rem; font-weight: 800; cursor: pointer; background: #ffd166; color: #111; }
+    .btn:disabled { opacity: 0.4; }
+    .btn-green { background: #52b788; color: #062114; }
+    .btn-red { background: #ef476f; color: #fff; }
+    .btn-purple { background: #9b5de5; color: #fff; }
+    .btn-sec { background: #2d3750; color: #fff; }
+    .hud { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; border-left: 6px solid #fff; }
+    .hud-stats { display: flex; gap: 12px; margin-top: 6px; font-weight: 800; font-size: 0.95rem; flex-wrap: wrap; }
+    .money { color: #52b788; }
+    .coins { color: #ffd166; }
+    .answer-box { background: #0e3824; border: 2px solid #52b788; padding: 12px; border-radius: 10px; margin: 12px 0; }
+    .answer-box strong { color: #80ed99; display: block; margin-bottom: 4px; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .lucky-item { background: #2b1d3d; border: 1px solid #9b5de5; border-radius: 10px; padding: 10px; margin-top: 8px; }
+    .range-val { font-size: 1.5rem; font-weight: 900; color: #ffd166; text-align: center; margin-bottom: 8px; }
+    input[type="range"] { width: 100%; margin-bottom: 14px; accent-color: #ffd166; }
+    .cat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+<script>
+const socket = io();
+const COLORS = ['#ef476f', '#4ea8de', '#52b788', '#f77f00'];
+const params = new URLSearchParams(window.location.search);
+let currentRoomId = (params.get('sala') || localStorage.getItem('erudito_room_id') || '').toUpperCase();
+let myTeamId = localStorage.getItem('erudito_team_id') || null;
+let selectedColor = COLORS[0];
+let state = null;
+let myAproxSubmitted = false;
+let lastPhase = null;
+let pendingCatCardUid = null;
+
+if (currentRoomId) socket.emit('registerPhone', { roomId: currentRoomId, teamId: myTeamId });
+socket.on('roomAttached', ({ roomId }) => { currentRoomId = roomId; localStorage.setItem('erudito_room_id', roomId); });
+socket.on('phoneRoomError', (msg) => { alert(msg); leaveRoom(); });
+socket.on('joinedTeam', ({ teamId }) => { myTeamId = teamId; localStorage.setItem('erudito_team_id', teamId); });
+socket.on('errorMsg', (msg) => alert(msg));
+socket.on('state', (newState) => {
+  if (newState.phase !== lastPhase) { myAproxSubmitted = false; lastPhase = newState.phase; }
+  state = newState;
+  render();
+});
+
+function connectToRoom() {
+  const code = document.getElementById('roomInput').value.trim().toUpperCase();
+  if (code) socket.emit('registerPhone', { roomId: code, teamId: null });
+}
+function leaveRoom() {
+  localStorage.removeItem('erudito_room_id'); localStorage.removeItem('erudito_team_id');
+  currentRoomId = ''; myTeamId = null; state = null; render();
+}
+function getMyTeam() { return state && myTeamId ? (state.teams.find(t => t.id === myTeamId) || null) : null; }
+
+function render() {
+  const app = document.getElementById('app');
+  if (!currentRoomId || !state) {
+    app.innerHTML = `<h1>EL ERUDITO</h1><div class="card"><h2>Ingresar a una Mesa</h2><label>Código de Sala (4 letras/números que ves en la compu)</label><input type="text" id="roomInput" maxlength="4" style="text-transform:uppercase; text-align:center; font-size:1.4rem; letter-spacing:4px;" placeholder="EJ: M4T3" /><button class="btn" onclick="connectToRoom()">Entrar a la Sala</button></div>`;
+    return;
+  }
+  let myTeam = getMyTeam();
+  if (!myTeam && myTeamId) { localStorage.removeItem('erudito_team_id'); myTeamId = null; }
+
+  if (!myTeam) {
+    const takenColors = state.teams.map(t => t.color);
+    if (takenColors.includes(selectedColor)) { const avail = COLORS.find(c => !takenColors.includes(c)); if (avail) selectedColor = avail; }
+    app.innerHTML = `
+      <h1>EL ERUDITO</h1>
+      <div style="text-align:center; color:#90e0ef; font-weight:800;">SALA: ${currentRoomId} · <a href="#" style="color:#ffd166;" onclick="leaveRoom()">Cambiar</a></div>
+      ${!state.started && state.teams.length < 4 ? `
+        <div class="card"><h2>Crear Equipo</h2><label>Nombre del equipo</label><input type="text" id="teamName" placeholder="Ej: Los Primos" maxlength="18" /><label>Color del peón</label><div class="colors">${COLORS.map(c => `<div class="color-opt ${c === selectedColor ? 'selected' : ''} ${takenColors.includes(c) ? 'taken' : ''}" style="background:${c}" onclick="selectedColor='${c}'; render();"></div>`).join('')}</div><button class="btn" onclick="join()">Entrar a la Partida</button></div>
+      ` : `<div class="card"><p>La partida ya está en curso o completa.</p></div>`}
+      ${state.teams.length > 0 ? `<div class="card"><h2>Reconectar a un equipo:</h2><div style="display:grid; gap:8px;">${state.teams.map(t => `<button class="btn btn-sec" style="border-left:6px solid ${t.color}" onclick="socket.emit('rejoinTeam', { teamId: '${t.id}' })">Volver como ${t.name}</button>`).join('')}</div></div>` : ''}
+    `;
+    return;
+  }
+
+  const hud = `
+    <div class="card hud" style="border-left-color:${myTeam.color}">
+      <div>
+        <div style="font-weight:900; font-size:1.1rem;">${myTeam.name} <span style="font-size:0.75rem; color:#9aa6c2;">(${currentRoomId})</span></div>
+        <div class="hud-stats"><span class="money">💵 $${myTeam.plata}</span><span class="coins">🪙 ${myTeam.monedas}/4</span><span>📍 #${myTeam.posicion}</span></div>
+      </div>
+      ${myTeam.monedas > 0 && myTeam.plata < 1000 && !myTeam.eliminated ? `<button class="btn btn-sec" style="width:auto; padding:8px 10px; font-size:0.76rem;" onclick="if(confirm('¿Vender 1 moneda al banco por $1000?')) socket.emit('sellCoin')">Vender 🪙<br>+$1000</button>` : ''}
+    </div>
+  `;
+
+  if (!state.started) { app.innerHTML = hud + `<div class="card" style="text-align:center;"><h2>¡Ya están en la sala!</h2><p style="color:#b8c2d8;">Esperando que elijan las temáticas y toquen "Comenzar Partida" en la computadora.</p></div>`; return; }
+  if (state.phase === 'GAME_OVER') { const winner = state.teams.find(t => t.id === state.winnerId); app.innerHTML = hud + `<div class="card" style="text-align:center;"><h2>${winner?.id === myTeam.id ? '🏆 ¡GANARON!' : 'Fin de la Partida'}</h2><p style="margin-top:8px;">Ganador: <strong>${winner?.name}</strong></p></div>`; return; }
+
+  const currentTeam = state.teams[state.turnTeamIndex];
+  const isMyTurn = currentTeam && currentTeam.id === myTeam.id;
+  let mainHtml = '';
+
+  if (myTeam.eliminated) mainHtml = `<div class="card"><p>Quedaron eliminados de esta partida.</p></div>`;
+  else if (state.phase === 'TIRAR_DADOS') {
+    mainHtml = isMyTurn ? `<div class="card"><h2>¡Es tu turno! (Pregunta ${state.consecutiveTurns + 1} de 3)</h2><button class="btn" onclick="socket.emit('rollDice')">🎲 Tirar 2 Dados</button></div>` : `<div class="card"><p>Turno de <strong>${currentTeam.name}</strong>. Esperando dados...</p></div>`;
+  } else if (state.phase === 'DEFINIR_APUESTA') {
+    if (isMyTurn) {
+      const tile = state.board[myTeam.posicion];
+      const rivals = state.teams.filter(t => !t.eliminated && t.id !== myTeam.id);
+      const isInicio = tile.special === 'INICIO';
+      const effectiveCat = state.activeCategory || (isInicio ? 'SECUENCIA' : tile.category);
+      const maxBet = Math.min(tile.maxBet, myTeam.plata);
+      mainHtml = `
+        <div class="card">
+          <h2>Casillero #${tile.id}</h2>
+          ${state.canBuyCoinThisTurn && !state.boughtCoinThisTurn ? `<button class="btn btn-purple" style="margin-bottom:14px;" ${myTeam.plata < 1000 ? 'disabled' : ''} onclick="socket.emit('buyCoin')">🪙 Comprar Moneda El Erudito ($1000)</button>` : ''}
+          ${isInicio ? `<label>Caíste en INICIO: elegí modalidad</label><select id="chosenCat" onchange="updateBetUI()"><option value="SECUENCIA">Secuencia</option><option value="ASOCIACION">Asociación</option><option value="EN_COMUN">En Común</option><option value="APROXIMACION">Aproximación</option></select>` : `<p style="margin-bottom:10px;">Modalidad: <strong>${effectiveCat}</strong></p>`}
+          <div id="rivalBlock" style="${effectiveCat === 'APROXIMACION' ? 'display:none;' : ''}"><label>Elegí rival</label><select id="rivalSelect" onchange="updateBetUI()">${rivals.map(r => `<option value="${r.id}" data-plata="${r.plata}">${r.name} ($${r.plata})</option>`).join('')}</select></div>
+          <label>Apuesta (Máx $${tile.maxBet})</label><div class="range-val" id="betVal">$${Math.min(100, maxBet)}</div>
+          <input type="range" id="betSlider" min="0" max="${maxBet}" step="100" value="${Math.min(100, maxBet)}" oninput="document.getElementById('betVal').innerText='$'+this.value" />
+          <button class="btn btn-green" onclick="sendBet()">⚔️ Confirmar y Sacar Pregunta</button>
+        </div>
+      `;
+    } else mainHtml = `<div class="card"><p><strong>${currentTeam.name}</strong> está eligiendo rival y apuesta...</p></div>`;
+  } else if (state.phase === 'PREGUNTA') {
+    if (state.isRivalReader && state.currentQuestion) {
+      const q = state.currentQuestion;
+      let details = q.items ? `<p style="margin:8px 0; font-size:0.9rem;">${q.items.join(' • ')}</p>` : (q.colA && q.colB ? `<p style="margin:8px 0; font-size:0.85rem;">Col 1: ${q.colA.join(', ')}<br>Col 2: ${q.colB.join(', ')}</p>` : '');
+      const ansText = Array.isArray(q.respuesta) ? q.respuesta.join(' | ') : q.respuesta;
+      mainHtml = `<div class="card"><h2 style="color:#ffd166;">¡Sos el Lector / Juez!</h2><p style="font-weight:700; margin-bottom:6px;">${q.consigna}</p>${details}<div class="answer-box"><strong>RESPUESTA CORRECTA:</strong><div>${ansText}</div></div><div class="btn-row"><button class="btn btn-green" onclick="socket.emit('judgeQuestion', { correct: true })">✅ Acertó</button><button class="btn btn-red" onclick="socket.emit('judgeQuestion', { correct: false })">❌ Falló</button></div></div>`;
+    } else if (isMyTurn) mainHtml = `<div class="card"><h2>¡Les toca responder!</h2><p>Miren la computadora para ver los ítems y digan la respuesta en voz alta.</p></div>`;
+    else mainHtml = `<div class="card"><p><strong>${currentTeam.name}</strong> está respondiendo...</p></div>`;
+  } else if (state.phase === 'APROXIMACION_RESPUESTAS') {
+    const alreadySent = myAproxSubmitted || (state.aproxSubmittedIds && state.aproxSubmittedIds.includes(myTeam.id));
+    mainHtml = alreadySent ? `<div class="card"><h2>✅ Respuesta enviada</h2><p>Esperando a los demás equipos...</p></div>` : `<div class="card"><h2 style="color:#ffd166;">🟡 ¡Aproximación!</h2><p style="margin-bottom:10px; font-weight:700;">${state.currentQuestion.consigna}</p><label>Tu estimación (${state.currentQuestion.unidad}):</label><input type="number" step="any" id="aproxInput" placeholder="Escribí un número..." /><button class="btn" onclick="sendAprox()">Enviar en Secreto</button></div>`;
+  } else if (state.phase === 'APROXIMACION_REVELADA') {
+    mainHtml = isMyTurn ? `<div class="card"><h2>Resultado en pantalla</h2><button class="btn" onclick="socket.emit('continueAfterAprox')">Continuar</button></div>` : `<div class="card"><p>Miren los resultados en la computadora...</p></div>`;
+  } else if (state.phase === 'POST_PREGUNTA_COMPRA') {
+    mainHtml = isMyTurn ? `<div class="card"><h2>Casillero "El Erudito"</h2><p style="margin-bottom:12px;">¿Quieren comprar 1 moneda por $1000 antes de pasar?</p><div class="btn-row"><button class="btn btn-purple" onclick="socket.emit('buyCoin')">🪙 Comprar ($1000)</button><button class="btn btn-sec" onclick="socket.emit('skipPostBuy')">Seguir</button></div></div>` : `<div class="card"><p>${currentTeam.name} decide si compra moneda...</p></div>`;
+  }
+
+  let luckyHtml = '';
+  if (myTeam.cartasSuerte.length > 0) {
+    luckyHtml = `<div class="card"><h2>🍀 Cartas de la Suerte</h2>${myTeam.cartasSuerte.map(c => {
+      const canUseNow = isMyTurn && ((c.when === 'MY_TURN' && ['TIRAR_DADOS', 'DEFINIR_APUESTA'].includes(state.phase)) || (c.when === 'BEFORE_QUESTION' && state.phase === 'DEFINIR_APUESTA'));
+      const choosingCat = pendingCatCardUid === c.uid;
+      return `<div class="lucky-item"><strong>${c.titulo}</strong><p style="font-size:0.85rem; color:#d8c6f0; margin:4px 0 8px;">${c.desc}</p>${choosingCat ? `<div class="cat-grid"><button class="btn btn-sec" style="padding:8px; font-size:0.85rem;" onclick="confirmCatCard('${c.uid}', 'SECUENCIA')">Secuencia</button><button class="btn btn-sec" style="padding:8px; font-size:0.85rem;" onclick="confirmCatCard('${c.uid}', 'ASOCIACION')">Asociación</button><button class="btn btn-sec" style="padding:8px; font-size:0.85rem;" onclick="confirmCatCard('${c.uid}', 'EN_COMUN')">En Común</button><button class="btn btn-sec" style="padding:8px; font-size:0.85rem;" onclick="confirmCatCard('${c.uid}', 'APROXIMACION')">Aproximación</button></div>` : `<button class="btn btn-purple" style="padding:8px; font-size:0.9rem;" ${canUseNow ? '' : 'disabled'} onclick="useCard('${c.uid}', '${c.type}')">${canUseNow ? 'Usar Carta' : 'Disponible en tu turno'}</button>`}</div>`;
+    }).join('')}</div>`;
+  }
+
+  app.innerHTML = hud + mainHtml + luckyHtml;
+  if (isMyTurn && state.phase === 'DEFINIR_APUESTA') updateBetUI();
+}
+
+function join() { socket.emit('joinTeam', { name: document.getElementById('teamName').value, color: selectedColor }); }
+function updateBetUI() {
+  const myTeam = getMyTeam(); if (!myTeam) return;
+  const tile = state.board[myTeam.posicion];
+  const catSel = document.getElementById('chosenCat');
+  const cat = catSel ? catSel.value : (state.activeCategory || tile.category);
+  const rivalBlock = document.getElementById('rivalBlock');
+  if (rivalBlock) rivalBlock.style.display = cat === 'APROXIMACION' ? 'none' : 'block';
+  let maxAllowed = Math.min(tile.maxBet, myTeam.plata);
+  if (cat !== 'APROXIMACION') {
+    const rivalSel = document.getElementById('rivalSelect');
+    if (rivalSel && rivalSel.selectedOptions[0]) maxAllowed = Math.min(maxAllowed, Number(rivalSel.selectedOptions[0].dataset.plata));
+  }
+  const slider = document.getElementById('betSlider');
+  if (slider) { slider.max = maxAllowed; if (Number(slider.value) > maxAllowed) slider.value = maxAllowed; document.getElementById('betVal').innerText = '$' + slider.value; }
+}
+function sendBet() {
+  const catSel = document.getElementById('chosenCat'); const rivalSel = document.getElementById('rivalSelect'); const slider = document.getElementById('betSlider');
+  socket.emit('confirmBet', { chosenCategory: catSel ? catSel.value : null, rivalId: rivalSel ? rivalSel.value : null, betAmount: slider ? Number(slider.value) : 0 });
+}
+function sendAprox() {
+  const val = document.getElementById('aproxInput').value;
+  if (val !== '') { myAproxSubmitted = true; socket.emit('submitAprox', { value: val }); }
+}
+function useCard(uid, type) { if (type === 'CAMBIAR_CATEGORIA') { pendingCatCardUid = uid; render(); return; } socket.emit('useLuckyCard', { cardUid: uid, chosenCategory: null }); }
+function confirmCatCard(uid, chosenCategory) { pendingCatCardUid = null; socket.emit('useLuckyCard', { cardUid: uid, chosenCategory }); }
+</script>
+</body>
+</html>
