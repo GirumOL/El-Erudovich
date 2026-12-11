@@ -8,17 +8,11 @@ const QRCode = require('qrcode');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, {
-  pingTimeout: 60000,
-  pingInterval: 25000
-});
+const io = new Server(server, { pingTimeout: 60000, pingInterval: 25000 });
 
 const PORT = process.env.PORT || 3000;
 app.use(express.static(path.join(__dirname, 'public')));
-
-app.get('/health', (req, res) => {
-  res.status(200).json({ ok: true, rooms: rooms.size });
-});
+app.get('/health', (req, res) => res.status(200).json({ ok: true, rooms: rooms.size }));
 
 const rawQuestions = JSON.parse(fs.readFileSync(path.join(__dirname, 'preguntas.json'), 'utf8'));
 
@@ -28,17 +22,25 @@ const ALL_THEMES = [
   { id: 'ARGENTINA', label: '🇦🇷 Cultura Argentina' },
   { id: 'DEPORTES', label: '⚽ Deportes' },
   { id: 'CULTURA_POP', label: '📺 TV y Cultura Pop' },
-  { id: 'HISTORIA_MUNDO', label: '🌍 Historia y Mundo' },
-  { id: 'CIENCIA_VIDA', label: '🔬 Ciencia y Cotidiano' }
+  { id: 'HISTORIA_MUNDO', label: '🌍 Historia y Geografía' },
+  { id: 'CIENCIA_TECH', label: '🔬 Ciencia y Tecnología' },
+  { id: 'LITERATURA_ARTE', label: '🎨 Arte y Literatura' },
+  { id: 'GASTRONOMIA_VIDA', label: '🍷 Gastronomía y Costumbres' },
+  { id: 'GAMING_ACTUAL', label: '🎮 Gaming y Siglo XXI' }
+];
+
+const ALL_DIFFICULTIES = [
+  { id: 1, label: '★☆☆☆ Básica' },
+  { id: 2, label: '★★☆☆ Intermedia' },
+  { id: 3, label: '★★★☆ Difícil' },
+  { id: 4, label: '★★★★ Experta' }
 ];
 
 function getLocalIP() {
   const interfaces = os.networkInterfaces();
   for (const name of Object.keys(interfaces)) {
     for (const iface of interfaces[name]) {
-      if (iface.family === 'IPv4' && !iface.internal) {
-        return iface.address;
-      }
+      if (iface.family === 'IPv4' && !iface.internal) return iface.address;
     }
   }
   return 'localhost';
@@ -118,9 +120,7 @@ const rooms = new Map();
 function generateRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
-  do {
-    code = Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-  } while (rooms.has(code));
+  do { code = Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join(''); } while (rooms.has(code));
   return code;
 }
 
@@ -131,11 +131,37 @@ function createRoomObject(roomId) {
   return room;
 }
 
-function initDecks(room, selectedThemes) {
+function buildOrderedDeck(list, order) {
+  if (order === 'RANDOM') return shuffle(list);
+  const tiers = order === 'DESC' ? [4, 3, 2, 1] : [1, 2, 3, 4];
+  const buckets = {};
+  tiers.forEach(d => { buckets[d] = shuffle(list.filter(q => q.dificultad === d)); });
+  const ordered = [];
+  let added = true;
+  while (added) {
+    added = false;
+    for (const t of tiers) {
+      for (let k = 0; k < 2; k++) {
+        if (buckets[t].length > 0) { ordered.push(buckets[t].pop()); added = true; }
+      }
+    }
+  }
+  return ordered.reverse();
+}
+
+function getFilteredPool(mod, themes, diffs) {
+  let pool = rawQuestions[mod].filter(q => themes.includes(q.tema) && diffs.includes(q.dificultad));
+  if (pool.length === 0) pool = rawQuestions[mod].filter(q => themes.includes(q.tema));
+  if (pool.length === 0) pool = rawQuestions[mod];
+  return pool;
+}
+
+function initDecks(room, selectedThemes, selectedDifficulties, difficultyOrder) {
   const themes = selectedThemes && selectedThemes.length > 0 ? selectedThemes : ALL_THEMES.map(t => t.id);
+  const diffs = selectedDifficulties && selectedDifficulties.length > 0 ? selectedDifficulties : [1, 2, 3, 4];
+  const order = difficultyOrder || 'ASC';
   ['SECUENCIA', 'ASOCIACION', 'EN_COMUN', 'APROXIMACION'].forEach(mod => {
-    const filtered = rawQuestions[mod].filter(q => themes.includes(q.tema));
-    room.questionDecks[mod] = shuffle(filtered.length > 0 ? filtered : rawQuestions[mod]);
+    room.questionDecks[mod] = buildOrderedDeck(getFilteredPool(mod, themes, diffs), order);
   });
   room.luckyDeck = shuffle([
     ...LUCKY_CARD_TEMPLATES, ...LUCKY_CARD_TEMPLATES,
@@ -145,24 +171,32 @@ function initDecks(room, selectedThemes) {
 
 function resetRoomState(room) {
   const selectedThemes = room.state?.selectedThemes || ALL_THEMES.map(t => t.id);
-  initDecks(room, selectedThemes);
+  const selectedDifficulties = room.state?.selectedDifficulties || [1, 2, 3, 4];
+  const difficultyOrder = room.state?.difficultyOrder || 'ASC';
+  initDecks(room, selectedThemes, selectedDifficulties, difficultyOrder);
   room.state = {
     roomId: room.roomId, started: false, winnerId: null, phase: 'LOBBY',
-    selectedThemes, availableThemes: ALL_THEMES, teams: [], turnTeamIndex: 0,
-    consecutiveTurns: 0, lastDice: null, pot: 0, aproximacionRemainder: 0,
-    betAmount: 0, rivalTeamId: null, activeCategory: null, currentQuestion: null,
-    aproxGuesses: {}, aproxResult: null, canBuyCoinThisTurn: false,
-    boughtCoinThisTurn: false, pendingNextStepAfterBuy: null,
+    selectedThemes, availableThemes: ALL_THEMES,
+    selectedDifficulties, availableDifficulties: ALL_DIFFICULTIES, difficultyOrder,
+    teams: [], turnTeamIndex: 0, consecutiveTurns: 0,
+    lastDice: null, lastRollInfo: null, rollSeq: 0, questionSeq: 0, luckySeq: 0,
+    pot: 0, aproximacionRemainder: 0, betAmount: 0, rivalTeamId: null,
+    activeCategory: null, currentQuestion: null, aproxGuesses: {}, aproxResult: null,
+    canBuyCoinThisTurn: false, boughtCoinThisTurn: false, pendingNextStepAfterBuy: null,
     activeEffects: { shield: false, doublePrize: false }, justDrewLuckyCard: null,
-    lastSound: null, logs: [`¡Mesa ${room.roomId} lista! Escaneen el QR o ingresen el código para unirse.`]
+    lastSound: null, logs: [`¡Mesa ${room.roomId} lista! Escaneen el QR para sumarse.`]
   };
 }
 
 function drawQuestion(room, category) {
+  const s = room.state;
   if (!room.questionDecks[category] || room.questionDecks[category].length === 0) {
-    const filtered = rawQuestions[category].filter(q => room.state.selectedThemes.includes(q.tema));
-    room.questionDecks[category] = shuffle(filtered.length > 0 ? filtered : rawQuestions[category]);
+    room.questionDecks[category] = buildOrderedDeck(
+      getFilteredPool(category, s.selectedThemes, s.selectedDifficulties),
+      s.difficultyOrder
+    );
   }
+  s.questionSeq += 1;
   return room.questionDecks[category].pop();
 }
 
@@ -170,6 +204,7 @@ function drawLuckyCard(room) {
   if (room.luckyDeck.length === 0) {
     room.luckyDeck = shuffle(LUCKY_CARD_TEMPLATES).map((c, idx) => ({ ...c, uid: `lucky_re_${idx}_${Date.now()}` }));
   }
+  room.state.luckySeq += 1;
   return room.luckyDeck.pop();
 }
 
@@ -205,9 +240,7 @@ function advanceTurnToNextTeam(room) {
   const total = s.teams.length;
   let nextIdx = (s.turnTeamIndex + 1) % total;
   let guard = 0;
-  while (s.teams[nextIdx].eliminated && guard < total) {
-    nextIdx = (nextIdx + 1) % total; guard++;
-  }
+  while (s.teams[nextIdx].eliminated && guard < total) { nextIdx = (nextIdx + 1) % total; guard++; }
   s.turnTeamIndex = nextIdx;
   s.consecutiveTurns = 0;
   prepareTurnStart(room);
@@ -271,20 +304,17 @@ function finishQuestionStep(room, continueTurn) {
 function proceedAfterOptionalBuy(room, continueTurn) {
   if (checkWinner(room)) return;
   const s = room.state;
-  if (continueTurn && s.consecutiveTurns < 3) {
-    prepareTurnStart(room);
-  } else {
-    if (continueTurn && s.consecutiveTurns >= 3) {
-      addLog(room, `⏱️ ${getCurrentTeam(room).name} completó 3 preguntas seguidas; pasa el turno.`);
-    }
+  if (continueTurn && s.consecutiveTurns < 3) prepareTurnStart(room);
+  else {
+    if (continueTurn && s.consecutiveTurns >= 3) addLog(room, `⏱️ ${getCurrentTeam(room).name} completó 3 preguntas seguidas; pasa el turno.`);
     advanceTurnToNextTeam(room);
   }
 }
 
-function countQuestionsForThemes(themes) {
+function countMatchingQuestions(themes, diffs) {
   let total = 0;
   ['SECUENCIA', 'ASOCIACION', 'EN_COMUN', 'APROXIMACION'].forEach(mod => {
-    total += rawQuestions[mod].filter(q => themes.includes(q.tema)).length;
+    total += rawQuestions[mod].filter(q => themes.includes(q.tema) && diffs.includes(q.dificultad)).length;
   });
   return total;
 }
@@ -292,14 +322,16 @@ function countQuestionsForThemes(themes) {
 function buildBoardPayload(room) {
   const s = room.state;
   const safeQuestion = s.currentQuestion ? {
-    id: s.currentQuestion.id, tema: s.currentQuestion.tema, consigna: s.currentQuestion.consigna,
+    id: s.currentQuestion.id, tema: s.currentQuestion.tema,
+    dificultad: s.currentQuestion.dificultad, rango: s.currentQuestion.rango,
+    consigna: s.currentQuestion.consigna,
     items: s.currentQuestion.items || null, colA: s.currentQuestion.colA || null,
     colB: s.currentQuestion.colB || null, unidad: s.currentQuestion.unidad || null
   } : null;
   return {
     ...s, currentQuestion: safeQuestion, board: BOARD, pasadizos: PASADIZOS,
     aproxSubmittedIds: Object.keys(s.aproxGuesses),
-    activeQuestionCount: countQuestionsForThemes(s.selectedThemes)
+    activeQuestionCount: countMatchingQuestions(s.selectedThemes, s.selectedDifficulties)
   };
 }
 
@@ -337,9 +369,7 @@ async function generateJoinPayload(roomId, origin, hostname) {
 
 setInterval(() => {
   const cutoff = Date.now() - 8 * 60 * 60 * 1000;
-  for (const [id, r] of rooms.entries()) {
-    if (r.updatedAt < cutoff) rooms.delete(id);
-  }
+  for (const [id, r] of rooms.entries()) { if (r.updatedAt < cutoff) rooms.delete(id); }
 }, 30 * 60 * 1000);
 
 io.on('connection', (socket) => {
@@ -348,9 +378,56 @@ io.on('connection', (socket) => {
     const room = createRoomObject(code);
     socket.data.role = 'board'; socket.data.roomId = code;
     socket.join(`board:${code}`);
-    const info = await generateJoinPayload(code, origin, hostname);
-    socket.emit('roomInfo', info);
+    socket.emit('roomInfo', await generateJoinPayload(code, origin, hostname));
     socket.emit('state', buildBoardPayload(room));
+  });
+
+  socket.on('createDevRoom', ({ teamCount }) => {
+    const code = generateRoomCode();
+    const room = createRoomObject(code);
+    const presets = [
+      { name: 'Equipo Rojo', color: '#ef476f' },
+      { name: 'Equipo Azul', color: '#4ea8de' },
+      { name: 'Equipo Verde', color: '#52b788' },
+      { name: 'Equipo Naranja', color: '#f77f00' }
+    ];
+    const count = Math.max(2, Math.min(4, Number(teamCount) || 2));
+    for (let i = 0; i < count; i++) {
+      room.state.teams.push({
+        id: `dev_t${i + 1}_${Date.now()}`,
+        name: presets[i].name, color: presets[i].color,
+        plata: 2000, monedas: 0, posicion: 0, cartasSuerte: [], eliminated: false
+      });
+    }
+    room.state.started = true;
+    room.state.turnTeamIndex = 0;
+    prepareTurnStart(room);
+    addLog(room, `🛠️ Modo Desarrollador iniciado (${count} equipos).`);
+    socket.emit('devRoomReady', { roomId: code, teams: room.state.teams });
+  });
+
+  socket.on('devAction', ({ roomId, action, value }) => {
+    const room = rooms.get(String(roomId || '').toUpperCase());
+    if (!room) return;
+    const team = getCurrentTeam(room);
+    if (!team) return;
+
+    if (action === 'MOVE_TO') {
+      const targetPos = Math.max(0, Math.min(BOARD.length - 1, Number(value) || 0));
+      team.posicion = targetPos;
+      room.state.lastDice = [1, 1];
+      addLog(room, `🛠️ [DEV] ${team.name} movido directo al casillero #${targetPos}.`);
+      evaluateLanding(room, team, targetPos, targetPos === 0);
+    } else if (action === 'ADD_MONEY') {
+      team.plata += 1000;
+      addLog(room, `🛠️ [DEV] +$1000 para ${team.name}.`);
+    } else if (action === 'ADD_COIN') {
+      team.monedas += 1;
+      room.state.lastSound = 'coin';
+      addLog(room, `🛠️ [DEV] +1 moneda para ${team.name}.`);
+      checkWinner(room);
+    }
+    broadcastRoom(room);
   });
 
   socket.on('attachBoard', async ({ roomId, origin, hostname }) => {
@@ -359,8 +436,7 @@ io.on('connection', (socket) => {
     if (!room) return socket.emit('roomNotFound');
     socket.data.role = 'board'; socket.data.roomId = cleanCode;
     socket.join(`board:${cleanCode}`);
-    const info = await generateJoinPayload(cleanCode, origin, hostname);
-    socket.emit('roomInfo', info);
+    socket.emit('roomInfo', await generateJoinPayload(cleanCode, origin, hostname));
     socket.emit('state', buildBoardPayload(room));
   });
 
@@ -370,7 +446,26 @@ io.on('connection', (socket) => {
     const list = room.state.selectedThemes;
     const idx = list.indexOf(themeId);
     if (idx >= 0) { if (list.length > 1) list.splice(idx, 1); } else { list.push(themeId); }
-    initDecks(room, list);
+    initDecks(room, list, room.state.selectedDifficulties, room.state.difficultyOrder);
+    broadcastRoom(room);
+  });
+
+  socket.on('toggleDifficulty', ({ diffId }) => {
+    const room = rooms.get(socket.data.roomId);
+    if (!room || room.state.started || socket.data.role !== 'board') return;
+    const list = room.state.selectedDifficulties;
+    const idx = list.indexOf(diffId);
+    if (idx >= 0) { if (list.length > 1) list.splice(idx, 1); } else { list.push(diffId); }
+    initDecks(room, room.state.selectedThemes, list, room.state.difficultyOrder);
+    broadcastRoom(room);
+  });
+
+  socket.on('setDifficultyOrder', ({ order }) => {
+    const room = rooms.get(socket.data.roomId);
+    if (!room || room.state.started || socket.data.role !== 'board') return;
+    if (!['ASC', 'DESC', 'RANDOM'].includes(order)) return;
+    room.state.difficultyOrder = order;
+    initDecks(room, room.state.selectedThemes, room.state.selectedDifficulties, order);
     broadcastRoom(room);
   });
 
@@ -416,7 +511,7 @@ io.on('connection', (socket) => {
   socket.on('startGame', () => {
     const room = rooms.get(socket.data.roomId);
     if (!room || room.state.teams.length < 2) return;
-    initDecks(room, room.state.selectedThemes);
+    initDecks(room, room.state.selectedThemes, room.state.selectedDifficulties, room.state.difficultyOrder);
     room.state.started = true; room.state.turnTeamIndex = 0;
     prepareTurnStart(room);
     addLog(room, `🚀 ¡Comienza El Erudito! Empieza ${getCurrentTeam(room).name}.`);
@@ -438,11 +533,16 @@ io.on('connection', (socket) => {
     const d1 = Math.floor(Math.random() * 6) + 1;
     const d2 = Math.floor(Math.random() * 6) + 1;
     const steps = d1 + d2;
-    room.state.lastDice = [d1, d2]; room.state.lastSound = 'dice';
     const rawPos = team.posicion + steps;
     const passedStart = rawPos >= BOARD.length;
     const newPos = rawPos % BOARD.length;
     team.posicion = newPos;
+
+    room.state.lastDice = [d1, d2];
+    room.state.rollSeq += 1;
+    room.state.lastRollInfo = { teamName: team.name, teamColor: team.color, d1, d2, steps, newPos };
+    room.state.lastSound = 'dice';
+
     addLog(room, `🎲 ${team.name} sacó ${d1} + ${d2} = ${steps} (casillero #${newPos}).`);
     evaluateLanding(room, team, newPos, passedStart);
     broadcastRoom(room);
@@ -615,5 +715,5 @@ io.on('connection', (socket) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`🎲 El Erudito Web Online corriendo en puerto ${PORT}`);
+  console.log(`🎲 El Erudito v3.1 corriendo en puerto ${PORT}`);
 });

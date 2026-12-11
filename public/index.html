@@ -3,16 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>El Erudito - Edición Familiar</title>
+  <title>El Erudito v3.1 - Tablero</title>
   <script src="/socket.io/socket.io.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
-    body { background: #121722; color: #f4f1ea; height: 100vh; display: grid; grid-template-columns: 1fr 340px; gap: 14px; padding: 14px; overflow: hidden; }
+    body { background: #101520; color: #f4f1ea; height: 100vh; display: grid; grid-template-columns: 1fr 330px; gap: 12px; padding: 12px; overflow: hidden; }
     .board-wrapper { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
-    .board { position: relative; width: min(94vh, 100%); height: min(94vh, 100%); display: grid; grid-template-columns: repeat(11, 1fr); grid-template-rows: repeat(11, 1fr); gap: 4px; background: #232a3b; padding: 8px; border-radius: 18px; box-shadow: 0 20px 55px rgba(0,0,0,0.55); }
+    .board { position: relative; width: min(94vh, 100%); height: min(94vh, 100%); display: grid; grid-template-columns: repeat(11, 1fr); grid-template-rows: repeat(11, 1fr); gap: 4px; background: #212838; padding: 8px; border-radius: 18px; box-shadow: 0 20px 55px rgba(0,0,0,0.6); }
     .pasadizos-svg { position: absolute; inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); pointer-events: none; z-index: 2; }
+
     .tile { position: relative; border-radius: 8px; padding: 4px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700; border: 2px solid rgba(255,255,255,0.22); z-index: 1; user-select: none; }
-    .tile.active-tile { outline: 3px solid #fff; box-shadow: 0 0 16px #fff; z-index: 4; }
+    .tile.active-tile { outline: 3px solid #fff; box-shadow: 0 0 18px #fff; z-index: 4; }
     .cat-INICIO { background: linear-gradient(135deg, #ffd166, #f77f00); color: #1b1b1b; }
     .cat-SECUENCIA { background: #4ea8de; color: #071926; }
     .cat-ASOCIACION { background: #ef476f; color: #fff; }
@@ -24,48 +25,75 @@
     .badge-S { background: #9b5de5; color: #fff; }
     .badge-E { background: #111; color: #ffd166; border: 2px solid #ffd166; }
     .pawns { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; min-height: 16px; z-index: 5; }
-    .pawn { width: 15px; height: 15px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.65); }
-    .center-area { grid-column: 2 / 11; grid-row: 2 / 11; background: #141925; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; position: relative; z-index: 3; overflow-y: auto; border: 1px solid rgba(255,255,255,0.08); }
-    h1.logo { font-size: 1.9rem; letter-spacing: 2px; color: #ffd166; margin-bottom: 4px; }
-    .room-badge { display: inline-block; background: #28324a; color: #ffd166; font-family: monospace; font-size: 1.25rem; font-weight: 900; padding: 5px 16px; border-radius: 10px; letter-spacing: 3px; margin: 6px 0; }
-    .qr-box { background: #fff; padding: 10px; border-radius: 14px; margin: 8px 0; display: inline-block; }
-    .qr-box img { display: block; width: 165px; height: 165px; }
-    .url-pill { background: #232b3e; padding: 6px 12px; border-radius: 999px; font-family: monospace; font-size: 0.82rem; color: #90e0ef; margin-bottom: 10px; max-width: 95%; word-break: break-all; }
-    .themes-wrap { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 8px 0 12px; max-width: 96%; }
-    .theme-chip { padding: 6px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid rgba(255,255,255,0.2); background: #1e2536; color: #9aa6c2; cursor: pointer; }
-    .theme-chip.active { background: #52b788; color: #062114; border-color: #52b788; }
-    .btn { background: #ffd166; color: #111; border: none; padding: 11px 22px; font-size: 0.98rem; font-weight: 800; border-radius: 10px; cursor: pointer; }
+    .pawn { width: 15px; height: 15px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.65); transition: transform 0.3s; }
+
+    .center-area { grid-column: 2 / 11; grid-row: 2 / 11; background: #141925; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; position: relative; z-index: 3; overflow-y: auto; border: 1px solid rgba(255,255,255,0.08); }
+    h1.logo { font-size: 1.75rem; letter-spacing: 2px; color: #ffd166; margin-bottom: 2px; }
+    .room-badge { display: inline-block; background: #28324a; color: #ffd166; font-family: monospace; font-size: 1.15rem; font-weight: 900; padding: 4px 14px; border-radius: 10px; letter-spacing: 3px; margin: 4px 0; }
+    .qr-box { background: #fff; padding: 8px; border-radius: 12px; margin: 6px 0; display: inline-block; }
+    .qr-box img { display: block; width: 135px; height: 135px; }
+    .url-pill { background: #232b3e; padding: 5px 10px; border-radius: 999px; font-family: monospace; font-size: 0.78rem; color: #90e0ef; margin-bottom: 8px; max-width: 95%; word-break: break-all; }
+
+    .config-section { width: 96%; margin: 4px 0; }
+    .config-label { font-size: 0.76rem; color: #9aa6c2; margin-bottom: 4px; font-weight: 700; }
+    .chips-wrap { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin-bottom: 8px; }
+    .chip { padding: 5px 9px; border-radius: 999px; font-size: 0.73rem; font-weight: 700; border: 1px solid rgba(255,255,255,0.2); background: #1e2536; color: #9aa6c2; cursor: pointer; }
+    .chip.active { background: #52b788; color: #062114; border-color: #52b788; }
+    .chip.active-gold { background: #ffd166; color: #1b1500; border-color: #ffd166; }
+
+    .btn { background: #ffd166; color: #111; border: none; padding: 10px 20px; font-size: 0.95rem; font-weight: 800; border-radius: 10px; cursor: pointer; text-decoration: none; display: inline-block; }
     .btn:disabled { opacity: 0.4; cursor: not-allowed; }
     .btn-sm { padding: 7px 12px; font-size: 0.82rem; }
     .btn-danger { background: #ef476f; color: #fff; }
     .btn-sec { background: #2c354c; color: #fff; }
-    .turn-banner { padding: 7px 18px; border-radius: 999px; font-weight: 800; font-size: 1rem; margin-bottom: 8px; display: inline-flex; align-items: center; gap: 8px; }
-    .pot-box { font-size: 1.35rem; font-weight: 900; color: #ffd166; margin: 4px 0 10px; }
-    .dice-row { display: flex; gap: 12px; margin: 8px 0; }
-    .die { width: 48px; height: 48px; background: #fff; color: #111; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 900; }
-    .question-card { background: #1e2537; border: 2px solid rgba(255,255,255,0.12); border-radius: 14px; padding: 15px; width: 94%; text-align: left; }
+
+    .turn-banner { padding: 6px 16px; border-radius: 999px; font-weight: 800; font-size: 0.98rem; margin-bottom: 8px; display: inline-flex; align-items: center; gap: 8px; }
+    .pot-box { font-size: 1.3rem; font-weight: 900; color: #ffd166; margin: 4px 0 10px; }
+
+    .dice-stage { display: flex; gap: 22px; margin: 12px 0; perspective: 600px; }
+    .die-scene { width: 52px; height: 52px; perspective: 400px; }
+    .die-cube { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform 1.05s cubic-bezier(0.16, 0.85, 0.3, 1); }
+    .die-face { position: absolute; width: 52px; height: 52px; background: linear-gradient(145deg, #ffffff, #e6e9f0); border: 2px solid #cbd3e0; border-radius: 9px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 7px; gap: 2px; box-shadow: inset 0 0 8px rgba(0,0,0,0.08); }
+    .pip { width: 9px; height: 9px; background: #141925; border-radius: 50%; place-self: center; }
+    .f1 { transform: rotateY(0deg) translateZ(26px); }
+    .f2 { transform: rotateY(180deg) translateZ(26px); }
+    .f3 { transform: rotateY(90deg) translateZ(26px); }
+    .f4 { transform: rotateY(-90deg) translateZ(26px); }
+    .f5 { transform: rotateX(90deg) translateZ(26px); }
+    .f6 { transform: rotateX(-90deg) translateZ(26px); }
+
+    .card-3d-wrap { width: 94%; perspective: 1300px; margin: 4px auto; }
+    .card-3d-inner { position: relative; width: 100%; transform-style: preserve-3d; transition: transform 0.78s cubic-bezier(0.22, 1, 0.36, 1); }
+    .card-3d-inner.is-flipped-back { transform: rotateY(180deg) scale(0.82); }
+    .card-face { backface-visibility: hidden; border-radius: 16px; }
+    .card-front { background: #1e2537; border: 2px solid rgba(255,255,255,0.16); padding: 15px; text-align: left; box-shadow: 0 14px 35px rgba(0,0,0,0.45); }
+    .card-back { position: absolute; inset: 0; transform: rotateY(180deg); background: radial-gradient(circle at center, #2a3352, #121726); border: 3px solid #ffd166; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #ffd166; font-weight: 900; letter-spacing: 3px; font-size: 1.4rem; }
+
     .q-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px; }
-    .q-cat { font-size: 0.82rem; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; }
-    .q-tema { font-size: 0.78rem; background: #2d3750; padding: 3px 10px; border-radius: 999px; color: #90e0ef; font-weight: 700; }
-    .q-title { font-size: 1.1rem; font-weight: 700; margin-bottom: 10px; }
+    .q-cat { font-size: 0.8rem; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; }
+    .badges-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pill-badge { font-size: 0.73rem; background: #2d3750; padding: 3px 9px; border-radius: 999px; color: #90e0ef; font-weight: 700; }
+    .pill-diff { background: #362910; color: #ffd166; border: 1px solid rgba(255,209,102,0.4); }
+    .q-title { font-size: 1.06rem; font-weight: 700; margin-bottom: 10px; }
     .q-list { list-style: none; display: grid; gap: 5px; }
-    .q-list li { background: rgba(255,255,255,0.06); padding: 6px 11px; border-radius: 8px; font-size: 0.92rem; }
+    .q-list li { background: rgba(255,255,255,0.06); padding: 6px 11px; border-radius: 8px; font-size: 0.9rem; }
     .cols-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .sidebar { display: flex; flex-direction: column; gap: 12px; height: 100%; overflow: hidden; }
-    .panel { background: #1e2536; border-radius: 14px; padding: 14px; border: 1px solid rgba(255,255,255,0.08); }
-    .team-card { background: #141925; border-radius: 10px; padding: 10px 12px; margin-top: 8px; border-left: 6px solid #fff; }
+
+    .sidebar { display: flex; flex-direction: column; gap: 10px; height: 100%; overflow: hidden; }
+    .panel { background: #1e2536; border-radius: 14px; padding: 12px; border: 1px solid rgba(255,255,255,0.08); }
+    .team-card { background: #141925; border-radius: 10px; padding: 9px 11px; margin-top: 7px; border-left: 6px solid #fff; }
     .team-card.is-turn { box-shadow: 0 0 0 2px #ffd166; }
     .team-card.eliminated { opacity: 0.45; }
     .team-header { display: flex; justify-content: space-between; font-weight: 800; }
-    .team-stats { display: flex; justify-content: space-between; margin-top: 5px; font-size: 0.88rem; color: #cfd6e6; }
+    .team-stats { display: flex; justify-content: space-between; margin-top: 5px; font-size: 0.85rem; color: #cfd6e6; }
     .coins { color: #ffd166; font-weight: 800; }
-    .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 0.76rem; margin-top: 8px; }
+    .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 0.75rem; margin-top: 8px; }
     .leg-item { display: flex; align-items: center; gap: 6px; }
     .leg-dot { width: 12px; height: 12px; border-radius: 3px; }
-    .logs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: 0.82rem; color: #c5cde0; }
+    .logs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: 0.8rem; color: #c5cde0; }
     .log-entry { background: rgba(255,255,255,0.04); padding: 6px 8px; border-radius: 6px; }
-    .aprox-grid { display: grid; gap: 7px; margin-top: 8px; }
-    .aprox-row { display: flex; justify-content: space-between; background: rgba(255,255,255,0.06); padding: 8px 12px; border-radius: 8px; }
+    .aprox-grid { display: grid; gap: 6px; margin-top: 8px; }
+    .aprox-row { display: flex; justify-content: space-between; background: rgba(255,255,255,0.06); padding: 7px 11px; border-radius: 8px; }
     .aprox-winner { background: rgba(82, 183, 136, 0.28); border: 1px solid #52b788; }
     input.code-input { background: #141925; border: 1px solid #3c4866; color: #fff; padding: 10px; border-radius: 8px; font-size: 1rem; text-transform: uppercase; width: 130px; text-align: center; letter-spacing: 3px; }
   </style>
@@ -105,6 +133,8 @@ let roomInfo = { roomId: '', joinUrl: '', qrDataUrl: '' };
 let state = null;
 let muted = false;
 let audioCtx = null;
+let lastAnimRollSeq = -1;
+let lastAnimQSeq = -1;
 
 setInterval(() => fetch('/health').catch(() => {}), 4 * 60 * 1000);
 
@@ -126,14 +156,15 @@ function playBeep(freq, dur, delay = 0, type = 'triangle', gainVal = 0.14) {
 }
 function playSound(name) {
   if (!name || muted) return;
-  if (name === 'dice') { playBeep(260, 0.06, 0); playBeep(320, 0.06, 0.07); playBeep(400, 0.08, 0.14); }
+  if (name === 'dice') { playBeep(240, 0.05, 0); playBeep(300, 0.05, 0.08); playBeep(360, 0.06, 0.16); playBeep(440, 0.09, 0.25); }
   else if (name === 'good') { playBeep(523, 0.12, 0); playBeep(659, 0.12, 0.1); playBeep(784, 0.22, 0.2); }
   else if (name === 'bad') { playBeep(220, 0.18, 0, 'sawtooth', 0.09); playBeep(165, 0.28, 0.16, 'sawtooth', 0.09); }
   else if (name === 'coin') { playBeep(987, 0.09, 0); playBeep(1318, 0.25, 0.09); }
   else if (name === 'win') { [523, 659, 784, 1046].forEach((f, i) => playBeep(f, 0.22, i * 0.12)); }
 }
 
-const savedRoom = sessionStorage.getItem('erudito_board_room');
+const urlRoom = new URLSearchParams(window.location.search).get('room');
+const savedRoom = urlRoom || sessionStorage.getItem('erudito_board_room');
 if (savedRoom) socket.emit('attachBoard', { roomId: savedRoom, origin: window.location.origin, hostname: window.location.hostname });
 
 socket.on('roomNotFound', () => { sessionStorage.removeItem('erudito_board_room'); state = null; renderWelcome(); });
@@ -157,22 +188,69 @@ function getTileCenterSVG(index) { const { col, row } = getTileGridPos(index); r
 
 const CAT_LABELS = { INICIO: 'INICIO', SECUENCIA: 'SEC', ASOCIACION: 'ASOC', EN_COMUN: 'COMÚN', APROXIMACION: 'APROX' };
 const CAT_FULL = { SECUENCIA: 'Secuencia', ASOCIACION: 'Asociación', EN_COMUN: 'En Común', APROXIMACION: 'Aproximación' };
+const DIFF_LABELS = { 1: '★☆☆☆ Básica', 2: '★★☆☆ Intermedia', 3: '★★★☆ Difícil', 4: '★★★★ Experta' };
 const THEME_NAMES = {
   CINE_SERIES: '🎬 Cine y Series', MUSICA: '🎵 Música', ARGENTINA: '🇦🇷 Cultura Argentina',
-  DEPORTES: '⚽ Deportes', CULTURA_POP: '📺 TV y Cultura Pop', HISTORIA_MUNDO: '🌍 Historia y Mundo', CIENCIA_VIDA: '🔬 Ciencia y Cotidiano'
+  DEPORTES: '⚽ Deportes', CULTURA_POP: '📺 TV y Cultura Pop', HISTORIA_MUNDO: '🌍 Historia y Geografía',
+  CIENCIA_TECH: '🔬 Ciencia y Tecnología', LITERATURA_ARTE: '🎨 Arte y Literatura',
+  GASTRONOMIA_VIDA: '🍷 Gastronomía', GAMING_ACTUAL: '🎮 Gaming y Siglo XXI'
 };
+
+const PIP_MAP = { 1: [5], 2: [3, 7], 3: [3, 5, 7], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+const FACE_ROT = { 1: [0, 0], 2: [0, 180], 3: [0, -90], 4: [0, 90], 5: [-90, 0], 6: [90, 0] };
+
+function makeDieFaceHTML(num, cls) {
+  const pips = PIP_MAP[num];
+  let cells = '';
+  for (let i = 1; i <= 9; i++) cells += pips.includes(i) ? '<span class="pip"></span>' : '<span></span>';
+  return `<div class="die-face ${cls}">${cells}</div>`;
+}
+
+function makeDiceHTML(diceArr, animate) {
+  if (!diceArr) return '';
+  return `<div class="dice-stage">
+    ${diceArr.map((val, idx) => {
+      const [rx, ry] = FACE_ROT[val];
+      const initStyle = animate ? 'transform: rotateX(35deg) rotateY(45deg);' : `transition:none; transform: rotateX(${rx}deg) rotateY(${ry}deg);`;
+      return `<div class="die-scene"><div class="die-cube" id="tvDie${idx}" data-rx="${rx}" data-ry="${ry}" style="${initStyle}">
+        ${makeDieFaceHTML(1,'f1')}${makeDieFaceHTML(2,'f2')}${makeDieFaceHTML(3,'f3')}${makeDieFaceHTML(4,'f4')}${makeDieFaceHTML(5,'f5')}${makeDieFaceHTML(6,'f6')}
+      </div></div>`;
+    }).join('')}
+  </div>`;
+}
+
+function triggerDiceSpin(prefix, count) {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    for (let i = 0; i < count; i++) {
+      const el = document.getElementById(prefix + i);
+      if (el) {
+        const rx = Number(el.dataset.rx) + 720;
+        const ry = Number(el.dataset.ry) + (i === 0 ? 720 : 1080);
+        el.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+      }
+    }
+  }));
+}
+
+function triggerCardFlip(id) {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('is-flipped-back');
+  }));
+}
 
 function renderWelcome() {
   document.getElementById('centerArea').innerHTML = `
-    <h1 class="logo" style="font-size:2.4rem;">EL ERUDITO</h1>
-    <p style="color:#b8c2d8; max-width:440px; margin:8px 0 18px;">
-      Edición familiar online: Cine, Música, Cultura Argentina, Deportes y Cultura General para todas las generaciones.
+    <h1 class="logo" style="font-size:2.3rem;">EL ERUDITO</h1>
+    <p style="color:#b8c2d8; max-width:450px; margin:8px 0 18px;">
+      Edición familiar: 10 temáticas, niveles de dificultad, dados 3D y tarjetas animadas.
     </p>
-    <button class="btn" style="font-size:1.15rem; padding:14px 30px;" onclick="createNewRoom()">🎲 Crear Nueva Mesa</button>
-    <div style="margin-top:22px; display:flex; align-items:center; gap:8px;">
+    <button class="btn" style="font-size:1.12rem; padding:14px 28px;" onclick="createNewRoom()">🎲 Crear Nueva Mesa</button>
+    <div style="margin-top:16px; display:flex; align-items:center; gap:8px;">
       <input id="boardCodeInput" class="code-input" maxlength="4" placeholder="SALA" />
       <button class="btn btn-sec" onclick="joinExistingBoard()">Abrir Mesa</button>
     </div>
+    <a href="/dev.html" class="btn btn-sec btn-sm" style="margin-top:18px;">🛠️ Modo Desarrollador (Probar solo en 1 dispositivo)</a>
   `;
 }
 
@@ -226,10 +304,24 @@ function renderCenter() {
       <div class="room-badge">SALA: ${roomInfo.roomId || state.roomId}</div>
       ${roomInfo.qrDataUrl ? `<div class="qr-box"><img src="${roomInfo.qrDataUrl}" alt="QR" /></div>` : ''}
       <div class="url-pill">${roomInfo.joinUrl || ''}</div>
-      <div style="font-size:0.82rem; color:#b8c2d8;">Temáticas activas (${state.activeQuestionCount} preguntas):</div>
-      <div class="themes-wrap">
-        ${state.availableThemes.map(th => `<button class="theme-chip ${state.selectedThemes.includes(th.id) ? 'active' : ''}" onclick="socket.emit('toggleTheme', { themeId: '${th.id}' })">${th.label}</button>`).join('')}
+
+      <div class="config-section">
+        <div class="config-label">Temáticas (${state.activeQuestionCount} preguntas disponibles):</div>
+        <div class="chips-wrap">
+          ${state.availableThemes.map(th => `<button class="chip ${state.selectedThemes.includes(th.id) ? 'active' : ''}" onclick="socket.emit('toggleTheme', { themeId: '${th.id}' })">${th.label}</button>`).join('')}
+        </div>
+
+        <div class="config-label">Dificultad incluida y orden de salida:</div>
+        <div class="chips-wrap">
+          ${state.availableDifficulties.map(d => `<button class="chip ${state.selectedDifficulties.includes(d.id) ? 'active' : ''}" onclick="socket.emit('toggleDifficulty', { diffId: ${d.id} })">${d.label}</button>`).join('')}
+        </div>
+        <div class="chips-wrap">
+          <button class="chip ${state.difficultyOrder === 'ASC' ? 'active-gold' : ''}" onclick="socket.emit('setDifficultyOrder', { order: 'ASC' })">📈 Básica → Experta</button>
+          <button class="chip ${state.difficultyOrder === 'DESC' ? 'active-gold' : ''}" onclick="socket.emit('setDifficultyOrder', { order: 'DESC' })">🔥 Experta → Básica</button>
+          <button class="chip ${state.difficultyOrder === 'RANDOM' ? 'active-gold' : ''}" onclick="socket.emit('setDifficultyOrder', { order: 'RANDOM' })">🎲 Aleatoria</button>
+        </div>
       </div>
+
       <button class="btn" ${state.teams.length < 2 ? 'disabled' : ''} onclick="ensureAudio(); socket.emit('startGame')">
         ${state.teams.length < 2 ? `Esperando equipos (${state.teams.length}/4)...` : `¡Comenzar Partida! (${state.teams.length} equipos)`}
       </button>
@@ -248,7 +340,13 @@ function renderCenter() {
     return;
   }
 
-  const diceHtml = state.lastDice ? `<div class="dice-row"><div class="die">${state.lastDice[0]}</div><div class="die">${state.lastDice[1]}</div></div>` : '';
+  const animateDice = state.rollSeq > 0 && state.rollSeq !== lastAnimRollSeq;
+  if (animateDice) lastAnimRollSeq = state.rollSeq;
+  const diceHtml = state.lastDice ? makeDiceHTML(state.lastDice, animateDice) : '';
+
+  const animateCard = state.questionSeq > 0 && state.questionSeq !== lastAnimQSeq && ['PREGUNTA', 'APROXIMACION_RESPUESTAS'].includes(state.phase);
+  if (animateCard) lastAnimQSeq = state.questionSeq;
+
   let bodyHtml = '';
 
   if (state.phase === 'TIRAR_DADOS') {
@@ -269,31 +367,56 @@ function renderCenter() {
     else if (q.colA && q.colB) qContent = `<div class="cols-2"><ul class="q-list">${q.colA.map((it, i) => `<li><strong>${i + 1}.</strong> ${it}</li>`).join('')}</ul><ul class="q-list">${q.colB.map((it, i) => `<li><strong>${String.fromCharCode(65 + i)}.</strong> ${it}</li>`).join('')}</ul></div>`;
     bodyHtml = `
       <div class="pot-box">💰 Pozo en juego: $${state.pot}</div>
-      <div class="question-card">
-        <div class="q-meta"><span class="q-cat">${CAT_FULL[state.activeCategory]} • Valida: ${rival.name}</span><span class="q-tema">${THEME_NAMES[q.tema] || ''}</span></div>
-        <div class="q-title">${q.consigna}</div>
-        ${qContent}
+      <div class="card-3d-wrap">
+        <div class="card-3d-inner ${animateCard ? 'is-flipped-back' : ''}" id="tvCard">
+          <div class="card-face card-front">
+            <div class="q-meta">
+              <span class="q-cat">${CAT_FULL[state.activeCategory]} • Valida: ${rival.name}</span>
+              <div class="badges-row">
+                <span class="pill-badge">${THEME_NAMES[q.tema] || ''}</span>
+                <span class="pill-badge pill-diff">${DIFF_LABELS[q.dificultad] || ''}</span>
+                <span class="pill-badge">👥 ${q.rango || 'Todos'}</span>
+              </div>
+            </div>
+            <div class="q-title">${q.consigna}</div>
+            ${qContent}
+          </div>
+          <div class="card-face card-back"><div>EL ERUDITO</div><div style="font-size:0.85rem; margin-top:6px;">${CAT_FULL[state.activeCategory]}</div></div>
+        </div>
       </div>
     `;
   } else if (state.phase === 'APROXIMACION_RESPUESTAS' && state.currentQuestion) {
+    const q = state.currentQuestion;
     const active = state.teams.filter(t => !t.eliminated);
     bodyHtml = `
       <div class="pot-box">💰 Pozo en juego: $${state.pot + state.aproximacionRemainder}</div>
-      <div class="question-card">
-        <div class="q-meta"><span class="q-cat" style="color:#ffd166;">Aproximación (Juegan todos)</span><span class="q-tema">${THEME_NAMES[state.currentQuestion.tema] || ''}</span></div>
-        <div class="q-title">${state.currentQuestion.consigna}</div>
-        <div class="aprox-grid">${active.map(t => `<div class="aprox-row"><span>${t.name}</span><span>${state.aproxSubmittedIds.includes(t.id) ? '✅ Enviado' : '⏳ Pensando...'}</span></div>`).join('')}</div>
+      <div class="card-3d-wrap">
+        <div class="card-3d-inner ${animateCard ? 'is-flipped-back' : ''}" id="tvCard">
+          <div class="card-face card-front">
+            <div class="q-meta">
+              <span class="q-cat" style="color:#ffd166;">Aproximación (Juegan todos)</span>
+              <div class="badges-row">
+                <span class="pill-badge">${THEME_NAMES[q.tema] || ''}</span>
+                <span class="pill-badge pill-diff">${DIFF_LABELS[q.dificultad] || ''}</span>
+                <span class="pill-badge">👥 ${q.rango || 'Todos'}</span>
+              </div>
+            </div>
+            <div class="q-title">${q.consigna}</div>
+            <div class="aprox-grid">${active.map(t => `<div class="aprox-row"><span>${t.name}</span><span>${state.aproxSubmittedIds.includes(t.id) ? '✅ Enviado' : '⏳ Pensando...'}</span></div>`).join('')}</div>
+          </div>
+          <div class="card-face card-back"><div>EL ERUDITO</div><div style="font-size:0.85rem; margin-top:6px;">APROXIMACIÓN</div></div>
+        </div>
       </div>
     `;
   } else if (state.phase === 'APROXIMACION_REVELADA' && state.aproxResult) {
     const r = state.aproxResult;
     bodyHtml = `
-      <div class="question-card">
+      <div class="card-3d-wrap"><div class="card-3d-inner"><div class="card-face card-front">
         <div class="q-cat" style="color:#ffd166;">Resultado</div>
         <div class="q-title">Respuesta exacta: <span style="color:#52b788;">${r.target} ${r.unidad}</span></div>
         <div class="aprox-grid">${r.guesses.map(g => `<div class="aprox-row ${g.isWinner ? 'aprox-winner' : ''}"><strong>${g.name}</strong><span>${g.guess} ${g.isWinner ? `🏆 (+$${r.share})` : ''}</span></div>`).join('')}</div>
         ${r.newRemainder > 0 ? `<p style="margin-top:8px; font-size:0.84rem; color:#ffd166;">Resto en mesa: $${r.newRemainder}</p>` : ''}
-      </div>
+      </div></div></div>
       <p style="color:#9aa6c2; margin-top:8px;">${currentTeam.name} toca "Continuar" en su celular.</p>
     `;
   } else if (state.phase === 'POST_PREGUNTA_COMPRA') {
@@ -301,6 +424,8 @@ function renderCenter() {
   }
 
   center.innerHTML = `<div class="turn-banner" style="background:${currentTeam.color}; color:#fff;">Turno de ${currentTeam.name}</div>${bodyHtml}`;
+  if (animateDice) triggerDiceSpin('tvDie', 2);
+  if (animateCard) triggerCardFlip('tvCard');
 }
 
 function renderSidebar() {
