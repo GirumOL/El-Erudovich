@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>El Erudovich - Mi Celular</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: #1e1812; color: #f4ebd8; min-height: 100vh; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+    .card { background: #292119; border-radius: 14px; padding: 14px; border: 1px solid #4e3e2d; }
+    h1 { font-family: Georgia, serif; color: #dfab2d; text-align: center; font-size: 1.5rem; letter-spacing: 1px; }
+    h2 { font-family: Georgia, serif; font-size: 1.08rem; margin-bottom: 8px; }
+    label { display: block; font-size: 0.86rem; color: #cbbba0; margin-bottom: 5px; }
+    input[type="text"], input[type="number"], select { width: 100%; padding: 11px; border-radius: 10px; border: 1px solid #594735; background: #17120e; color: #fff; font-size: 1rem; margin-bottom: 10px; }
+    .colors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    .color-opt { height: 40px; border-radius: 10px; border: 3px solid transparent; cursor: pointer; }
+    .color-opt.selected { border-color: #fff; transform: scale(1.06); }
+    .color-opt.taken { opacity: 0.25; pointer-events: none; }
+    .btn { width: 100%; padding: 12px; border-radius: 12px; border: none; font-size: 0.98rem; font-weight: 800; cursor: pointer; background: #dfab2d; color: #1b1406; }
+    .btn:disabled { opacity: 0.4; }
+    .btn-green { background: #6eb06b; color: #091d08; }
+    .btn-red { background: #d85a41; color: #fff; }
+    .btn-purple { background: #8c5cb5; color: #fff; }
+    .btn-sec { background: #3b3025; color: #f4ebd8; border: 1px solid #5c4b3a; }
+    .btn-sm { padding: 6px 10px; font-size: 0.78rem; width: auto; }
+
+    .hud { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; border-left: 6px solid #fff; padding: 10px 12px; }
+    .hud-stats { display: flex; gap: 10px; margin-top: 4px; font-weight: 800; font-size: 0.9rem; flex-wrap: wrap; }
+    .money { color: #8fd18c; }
+    .coins { color: #ffd166; }
+
+    /* Mini Tablero Pergamino en Celular */
+    .mboard-frame {
+      position: relative; width: 100%; max-width: 400px; margin: 0 auto;
+      background: radial-gradient(circle, #ede5cd, #d9ceb0);
+      border: 3px solid #2b231b; border-radius: 12px; padding: 6px 6px 6px 12px;
+      color: #241c14;
+    }
+    .mboard-inner {
+      position: relative; display: grid;
+      grid-template-rows: 1fr 1fr 1fr 0.9fr 1fr 1fr 1fr; gap: 3px;
+    }
+    .mpasadizos { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; }
+    .msnake-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; position: relative; z-index: 3; }
+    .msnake-row.indented { grid-template-columns: 0.7fr repeat(6, 1fr); }
+    .mwedge { background: #e8deb9; border: 1px solid #2b231b; border-radius: 4px 0 0 4px; font-family: Georgia, serif; font-size: 7px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+    .mwedge-y { background: linear-gradient(135deg, #dfab2d, #ebe3cb 75%); }
+    .mwedge-r { background: linear-gradient(135deg, #d85a41, #ebe3cb 75%); }
+
+    .mtile {
+      position: relative; min-height: 30px; border: 1px solid #2b231b; border-radius: 3px;
+      background: #ece4cc; display: flex; align-items: center; justify-content: center;
+      font-family: Georgia, serif; font-weight: 900; font-size: 8px;
+    }
+    .mtile.active { outline: 2px solid #2b231b; box-shadow: 0 0 0 3px #ffd166; z-index: 9; }
+    .mwash { position: absolute; inset: 2px; border-radius: 3px; opacity: 0.82; }
+    .mpawns { position: absolute; bottom: 1px; left: 1px; display: flex; gap: 1px; z-index: 10; }
+    .mpawn { width: 8px; height: 8px; border-radius: 50%; border: 1px solid #fff; }
+    .mband {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 2px 6px; font-family: Georgia, serif; font-weight: 900; font-size: 10px;
+    }
+    .mband-logo { background: #8fb86e; border: 1.5px solid #2b231b; border-radius: 999px; padding: 2px 10px; }
+
+    /* Overlay Gigante de Dados 3D para TODOS los celulares */
+    #diceOverlay {
+      display: none; position: fixed; inset: 0; z-index: 999;
+      background: rgba(18, 14, 10, 0.88); backdrop-filter: blur(5px);
+      align-items: center; justify-content: center; padding: 20px;
+    }
+    #diceOverlay.show { display: flex; }
+    .overlay-card {
+      background: #292119; border: 3px solid #dfab2d; border-radius: 18px;
+      padding: 22px 24px; text-align: center; width: 100%; max-width: 330px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.75);
+    }
+    .overlay-dice-stage { display: flex; justify-content: center; gap: 26px; margin: 18px 0; perspective: 700px; }
+    .odie-scene { width: 60px; height: 60px; perspective: 450px; }
+    .odie-cube { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform 1.1s cubic-bezier(0.16, 0.85, 0.3, 1); }
+    .odie-face { position: absolute; width: 60px; height: 60px; background: #f5eedb; border: 2px solid #4a3b2a; border-radius: 10px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 8px; gap: 2px; }
+    .opip { width: 10px; height: 10px; background: #241c14; border-radius: 50%; place-self: center; }
+    .of1 { transform: rotateY(0deg) translateZ(30px); }
+    .of2 { transform: rotateY(180deg) translateZ(30px); }
+    .of3 { transform: rotateY(90deg) translateZ(30px); }
+    .of4 { transform: rotateY(-90deg) translateZ(30px); }
+    .of5 { transform: rotateX(90deg) translateZ(30px); }
+    .of6 { transform: rotateX(-90deg) translateZ(30px); }
+
+    .card-3d-wrap { width: 100%; perspective: 1100px; }
+    .card-3d-inner { position: relative; width: 100%; transform-style: preserve-3d; transition: transform 0.78s cubic-bezier(0.22, 1, 0.36, 1); }
+    .card-3d-inner.is-flipped-back { transform: rotateY(180deg) scale(0.84); }
+    .card-face { backface-visibility: hidden; border-radius: 14px; }
+    .card-front { background: #efe7d0; color: #241c14; border: 3px solid #3c2f23; padding: 14px; }
+    .card-back { position: absolute; inset: 0; transform: rotateY(180deg); background: radial-gradient(circle, #3d5234, #202b1b); border: 3px solid #dfab2d; display: flex; align-items: center; justify-content: center; color: #f3dc9b; font-family: Georgia, serif; font-weight: 900; letter-spacing: 2px; font-size: 1.2rem; }
+
+    .badges-row { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; }
+    .pill-badge { font-size: 0.7rem; background: #dfd3b4; padding: 2px 8px; border-radius: 999px; color: #2d241b; font-weight: 700; border: 1px solid #b8a682; }
+    .q-list { list-style: none; display: grid; gap: 4px; margin: 8px 0; }
+    .q-list li { background: rgba(43,35,27,0.08); padding: 6px 10px; border-radius: 6px; font-size: 0.88rem; border-left: 3px solid #8a7356; }
+    .answer-box { background: #d4e8d2; border: 2px solid #487d44; padding: 10px; border-radius: 10px; margin: 10px 0; color: #153114; }
+    .answer-box strong { display: block; margin-bottom: 4px; font-size: 0.82rem; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .lucky-item { background: #31243d; border: 1px solid #9b6fd1; border-radius: 10px; padding: 10px; margin-top: 8px; }
+    .range-val { font-size: 1.4rem; font-weight: 900; color: #dfab2d; text-align: center; margin-bottom: 6px; }
+    input[type="range"] { width: 100%; margin-bottom: 12px; accent-color: #dfab2d; }
+    .cat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="diceOverlay" onclick="closeDiceOverlay()"></div>
+
+<script>
+const socket = io();
+const COLORS = ['#c44536', '#3d7a82', '#4d8b4a', '#c88a1e'];
+const CAT_COLORS = { INICIO: '#dfab2d', SECUENCIA: '#5aa0a8', ASOCIACION: '#d85a41', EN_COMUN: '#6eb06b', APROXIMACION: '#dfab2d' };
+const DIFF_LABELS = { 1: '★☆☆☆ Básica', 2: '★★☆☆ Intermedia', 3: '★★★☆ Difícil', 4: '★★★★ Experta' };
+const THEME_NAMES = {
+  CINE_SERIES: '🎬 Cine', MUSICA: '🎵 Música', ARGENTINA: '🇦🇷 Argentina', DEPORTES: '⚽ Deportes',
+  CULTURA_POP: '📺 Pop', HISTORIA_MUNDO: '🌍 Historia', CIENCIA_TECH: '🔬 Ciencia',
+  LITERATURA_ARTE: '🎨 Arte/Lit', GASTRONOMIA_VIDA: '🍷 Gastro', GAMING_ACTUAL: '🎮 Gaming'
+};
+
+const params = new URLSearchParams(window.location.search);
+const slot = params.get('slot') || '';
+const KEY_ROOM = slot ? `erudito_${slot}_room` : 'erudito_room_id';
+const KEY_TEAM = slot ? `erudito_${slot}_team` : 'erudito_team_id';
+
+let currentRoomId = (params.get('sala') || localStorage.getItem(KEY_ROOM) || '').toUpperCase();
+const urlTeamId = params.get('teamId');
+let myTeamId = urlTeamId || localStorage.getItem(KEY_TEAM) || null;
+if (urlTeamId) localStorage.setItem(KEY_TEAM, urlTeamId);
+
+let selectedColor = COLORS[0];
+let state = null;
+let myAproxSubmitted = false;
+let lastPhase = null;
+let pendingCatCardUid = null;
+let showBoard = true;
+
+let initializedSeq = false;
+let lastOverlayRollSeq = 0;
+let lastAnimQSeq = 0;
+let overlayTimer = null;
+
+if (currentRoomId) socket.emit('registerPhone', { roomId: currentRoomId, teamId: myTeamId });
+socket.on('roomAttached', ({ roomId }) => { currentRoomId = roomId; localStorage.setItem(KEY_ROOM, roomId); });
+socket.on('phoneRoomError', (msg) => { alert(msg); leaveRoom(); });
+socket.on('joinedTeam', ({ teamId }) => { myTeamId = teamId; localStorage.setItem(KEY_TEAM, teamId); });
+socket.on('errorMsg', (msg) => alert(msg));
+
+socket.on('state', (newState) => {
+  if (!initializedSeq) {
+    initializedSeq = true;
+    lastOverlayRollSeq = newState.rollSeq || 0;
+    lastAnimQSeq = newState.questionSeq || 0;
+  }
+  if (newState.phase !== lastPhase) { myAproxSubmitted = false; lastPhase = newState.phase; }
+  state = newState;
+
+  if (state.rollSeq > 0 && state.rollSeq !== lastOverlayRollSeq && state.lastRollInfo) {
+    lastOverlayRollSeq = state.rollSeq;
+    showDiceOverlay(state.lastRollInfo);
+  }
+  render();
+});
+
+function connectToRoom() { const c = document.getElementById('roomInput').value.trim().toUpperCase(); if (c) socket.emit('registerPhone', { roomId: c, teamId: null }); }
+function leaveRoom() { localStorage.removeItem(KEY_ROOM); localStorage.removeItem(KEY_TEAM); currentRoomId = ''; myTeamId = null; state = null; render(); }
+function getMyTeam() { return state && myTeamId ? (state.teams.find(t => t.id === myTeamId) || null) : null; }
+
+const PIP_MAP = { 1: [5], 2: [3, 7], 3: [3, 5, 7], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+const FACE_ROT = { 1: [0, 0], 2: [0, 180], 3: [0, -90], 4: [0, 90], 5: [-90, 0], 6: [90, 0] };
+
+function makeDieFaceHTML(num, cls) {
+  const pips = PIP_MAP[num];
+  let cells = '';
+  for (let i = 1; i <= 9; i++) cells += pips.includes(i) ? '<span class="opip"></span>' : '<span></span>';
+  return `<div class="odie-face ${cls}">${cells}</div>`;
+}
+
+function showDiceOverlay(info) {
+  const ov = document.getElementById('diceOverlay');
+  if (overlayTimer) clearTimeout(overlayTimer);
+
+  const diceArr = [info.d1, info.d2];
+  ov.innerHTML = `
+    <div class="overlay-card" onclick="event.stopPropagation(); closeDiceOverlay();">
+      <div style="display:inline-block; padding:4px 14px; border-radius:999px; background:${info.teamColor}; color:#fff; font-weight:800; font-size:0.9rem; margin-bottom:8px;">
+        🎲 ${info.teamName} tiró los dados
+      </div>
+      <div class="overlay-dice-stage">
+        ${diceArr.map((val, idx) => {
+          const [rx, ry] = FACE_ROT[val];
+          return `<div class="odie-scene"><div class="odie-cube" id="ovDie${idx}" data-rx="${rx}" data-ry="${ry}" style="transform: rotateX(35deg) rotateY(45deg);">
+            ${makeDieFaceHTML(1,'of1')}${makeDieFaceHTML(2,'of2')}
+            ${makeDieFaceHTML(3,'of3')}${makeDieFaceHTML(4,'of4')}
+            ${makeDieFaceHTML(5,'of5')}${makeDieFaceHTML(6,'of6')}
+          </div></div>`;
+        }).join('')}
+      </div>
+      <div id="ovResultText" style="opacity:0; transition: opacity 0.35s;">
+        <div style="font-size:1.35rem; font-weight:900; color:#dfab2d;">Sacó ${info.steps}</div>
+        <div style="font-size:0.9rem; color:#dfd3b4; margin-top:4px;">Avanza al casillero #${info.newPos}</div>
+      </div>
+      <div style="font-size:0.75rem; color:#9e8e74; margin-top:12px;">Tocá para cerrar</div>
+    </div>
+  `;
+  ov.classList.add('show');
+
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    for (let i = 0; i < 2; i++) {
+      const el = document.getElementById('ovDie' + i);
+      if (el) el.style.transform = `rotateX(${Number(el.dataset.rx) + 720}deg) rotateY(${Number(el.dataset.ry) + (i === 0 ? 720 : 1080)}deg)`;
+    }
+  }));
+
+  setTimeout(() => {
+    const resEl = document.getElementById('ovResultText');
+    if (resEl) resEl.style.opacity = '1';
+  }, 900);
+
+  overlayTimer = setTimeout(() => closeDiceOverlay(), 2700);
+}
+
+function closeDiceOverlay() {
+  if (overlayTimer) { clearTimeout(overlayTimer); overlayTimer = null; }
+  document.getElementById('diceOverlay').classList.remove('show');
+}
+
+function makeMiniTile(tile, currentTeam) {
+  const isAct = currentTeam && currentTeam.posicion === tile.id;
+  const col = CAT_COLORS[tile.category] || '#dfab2d';
+  const pawns = state.teams.filter(t => !t.eliminated && t.posicion === tile.id)
+    .map(t => `<span class="mpawn" style="background:${t.color}"></span>`).join('');
+  return `
+    <div class="mtile ${isAct ? 'active' : ''}" data-mtile="${tile.id}">
+      <div class="mwash" style="background:${col}"></div>
+      <span style="position:relative; z-index:3;">${tile.special === 'INICIO' ? '★' : '$' + tile.maxBet}${tile.special === 'S' ? ' S' : (tile.special === 'E' ? ' E' : '')}</span>
+      <div class="mpawns">${pawns}</div>
+    </div>
+  `;
+}
+
+function buildMiniBoardHTML() {
+  if (!showBoard) return '';
+  const currentTeam = state.teams[state.turnTeamIndex];
+  const t = (id) => state.board[id];
+  const r1 = [0,1,2,3,4,5,6].map(id => makeMiniTile(t(id), currentTeam)).join('');
+  const r2 = [13,12,11,10,9,8,7].map(id => makeMiniTile(t(id), currentTeam)).join('');
+  const r3 = [14,15,16,17,18,19].map(id => makeMiniTile(t(id), currentTeam)).join('');
+  const r4 = [25,24,23,22,21,20].map(id => makeMiniTile(t(id), currentTeam)).join('');
+  const r5 = [26,27,28,29,30,31,32].map(id => makeMiniTile(t(id), currentTeam)).join('');
+  const r6 = [39,38,37,36,35,34,33].map(id => makeMiniTile(t(id), currentTeam)).join('');
+
+  return `
+    <div class="mboard-frame">
+      <div class="mboard-inner" id="mboardInner">
+        <svg class="mpasadizos" id="mpasadizosSvg"></svg>
+        <div class="msnake-row">${r1}</div>
+        <div class="msnake-row">${r2}</div>
+        <div class="msnake-row indented"><div class="mwedge mwedge-y">$50</div>${r3}</div>
+        <div class="mband">
+          <span style="font-size:9px; color:#2b231b;">🔍 Turno: <strong style="color:${currentTeam.color}">${currentTeam.name}</strong></span>
+          <span class="mband-logo">EL ERUDOVICH</span>
+          <span style="font-size:9px; font-weight:900;">${state.pot > 0 ? '💰$' + state.pot : '#' + currentTeam.posicion}</span>
+        </div>
+        <div class="msnake-row indented"><div class="mwedge mwedge-r">$200</div>${r4}</div>
+        <div class="msnake-row">${r5}</div>
+        <div class="msnake-row">${r6}</div>
+      </div>
+    </div>
+  `;
+}
+
+function drawMobilePasadizos() {
+  const container = document.getElementById('mboardInner');
+  const svg = document.getElementById('mpasadizosSvg');
+  if (!container || !svg) return;
+  const cRect = container.getBoundingClientRect();
+  const centerOf = (id) => {
+    const el = container.querySelector(`[data-mtile="${id}"]`);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left - cRect.left + r.width / 2, y: r.top - cRect.top + r.height / 2 };
+  };
+  let paths = '';
+  const p39 = centerOf(39), p0 = centerOf(0);
+  if (p39 && p0) {
+    paths += `<path d="M ${p39.x - 10} ${p39.y} L 3 ${p39.y} L 3 ${p0.y} L ${p0.x - 10} ${p0.y}" fill="none" stroke="#2b231b" stroke-width="1.5" stroke-dasharray="3,2" opacity="0.65" />`;
+  }
+  state.pasadizos.forEach(p => {
+    const a = centerOf(p.start), b = centerOf(p.end);
+    if (!a || !b) return;
+    const cx = (a.x + b.x) / 2 + (p.start === 14 ? -18 : 10);
+    const cy = (a.y + b.y) / 2;
+    paths += `<path d="M ${a.x} ${a.y} Q ${cx} ${cy} ${b.x} ${b.y}" fill="none" stroke="#6eb06b" stroke-width="3" stroke-dasharray="5,3" opacity="0.85" />`;
+  });
+  svg.innerHTML = paths;
+}
+
+function render() {
+  const app = document.getElementById('app');
+  if (!currentRoomId || !state) {
+    app.innerHTML = `<h1>EL ERUDOVICH</h1><div class="card"><h2>Ingresar a una Mesa</h2><label>Código de Sala (4 letras/números)</label><input type="text" id="roomInput" maxlength="4" style="text-transform:uppercase; text-align:center; font-size:1.4rem; letter-spacing:4px;" placeholder="EJ: M4T3" /><button class="btn" onclick="connectToRoom()">Entrar a la Sala</button></div>`;
+    return;
+  }
+  let myTeam = getMyTeam();
+  if (!myTeam && myTeamId) { localStorage.removeItem(KEY_TEAM); myTeamId = null; }
+
+  if (!myTeam) {
+    const takenColors = state.teams.map(t => t.color);
+    if (takenColors.includes(selectedColor)) { const avail = COLORS.find(c => !takenColors.includes(c)); if (avail) selectedColor = avail; }
+    app.innerHTML = `
+      <h1>EL ERUDOVICH</h1>
+      <div style="text-align:center; color:#dfab2d; font-weight:800;">SALA: ${currentRoomId} · <a href="#" style="color:#fff;" onclick="leaveRoom()">Cambiar</a></div>
+      ${!state.started && state.teams.length < 4 ? `<div class="card"><h2>Crear Equipo</h2><label>Nombre</label><input type="text" id="teamName" placeholder="Ej: Los Primos" maxlength="18" /><label>Color del peón</label><div class="colors">${COLORS.map(c => `<div class="color-opt ${c === selectedColor ? 'selected' : ''} ${takenColors.includes(c) ? 'taken' : ''}" style="background:${c}" onclick="selectedColor='${c}'; render();"></div>`).join('')}</div><button class="btn" onclick="join()">Entrar a la Partida</button></div>` : `<div class="card"><p>Partida en curso o completa.</p></div>`}
+      ${state.teams.length > 0 ? `<div class="card"><h2>Reconectar:</h2><div style="display:grid; gap:8px;">${state.teams.map(t => `<button class="btn btn-sec" style="border-left:6px solid ${t.color}" onclick="socket.emit('rejoinTeam', { teamId: '${t.id}' })">Volver como ${t.name}</button>`).join('')}</div></div>` : ''}
+    `;
+    return;
+  }
+
+  const hud = `
+    <div class="card hud" style="border-left-color:${myTeam.color}">
+      <div>
+        <div style="font-weight:900; font-size:1.05rem;">${myTeam.name} <span style="font-size:0.75rem; color:#b8a88e;">(${currentRoomId})</span></div>
+        <div class="hud-stats"><span class="money">💵 $${myTeam.plata}</span><span class="coins">🪙 ${myTeam.monedas}/4</span><span>📍 #${myTeam.posicion}</span></div>
+      </div>
+      <div style="display:flex; gap:6px;">
+        ${state.started ? `<button class="btn btn-sec btn-sm" onclick="showBoard=!showBoard; render();">${showBoard ? '🗺️ Ocultar' : '🗺️ Tablero'}</button>` : ''}
+        ${myTeam.monedas > 0 && myTeam.plata < 1000 && !myTeam.eliminated ? `<button class="btn btn-sec btn-sm" onclick="if(confirm('¿Vender 1 moneda por $1000?')) socket.emit('sellCoin')">+1000</button>` : ''}
+      </div>
+    </div>
+  `;
+
+  if (!state.started) { app.innerHTML = hud + `<div class="card" style="text-align:center;"><h2>¡Ya están en la sala!</h2><p style="color:#cbbba0;">Esperando que configuren las temáticas y toquen "Comenzar Partida" en la compu.</p></div>`; return; }
+  if (state.phase === 'GAME_OVER') { const winner = state.teams.find(t => t.id === state.winnerId); app.innerHTML = hud + `<div class="card" style="text-align:center;"><h2>${winner?.id === myTeam.id ? '🏆 ¡GANARON!' : 'Fin de la Partida'}</h2><p style="margin-top:8px;">Ganador: <strong>${winner?.name}</strong></p></div>`; return; }
+
+  const animateCard = state.questionSeq > 0 && state.questionSeq !== lastAnimQSeq && ['PREGUNTA', 'APROXIMACION_RESPUESTAS'].includes(state.phase);
+  if (animateCard) lastAnimQSeq = state.questionSeq;
+
+  const miniBoardHtml = buildMiniBoardHTML();
+  const currentTeam = state.teams[state.turnTeamIndex];
+  const isMyTurn = currentTeam && currentTeam.id === myTeam.id;
+  let mainHtml = '';
+
+  if (myTeam.eliminated) mainHtml = `<div class="card"><p>Quedaron eliminados de esta partida.</p></div>`;
+  else if (state.phase === 'TIRAR_DADOS') {
+    mainHtml = isMyTurn ? `<div class="card"><h2>¡Tu turno! (Pregunta ${state.consecutiveTurns + 1} de 3)</h2><button class="btn" onclick="socket.emit('rollDice')">🎲 Tirar 2 Dados</button></div>` : `<div class="card"><p>Turno de <strong>${currentTeam.name}</strong>. Esperando dados...</p></div>`;
+  } else if (state.phase === 'DEFINIR_APUESTA') {
+    if (isMyTurn) {
+      const tile = state.board[myTeam.posicion];
+      const rivals = state.teams.filter(t => !t.eliminated && t.id !== myTeam.id);
+      const isInicio = tile.special === 'INICIO';
+      const effectiveCat = state.activeCategory || (isInicio ? 'SECUENCIA' : tile.category);
+      const maxBet = Math.min(tile.maxBet, myTeam.plata);
+      const defBet = Math.min(maxBet, 100);
+      mainHtml = `
+        <div class="card">
+          <h2>Casillero #${tile.id}</h2>
+          ${state.canBuyCoinThisTurn && !state.boughtCoinThisTurn ? `<button class="btn btn-purple" style="margin-bottom:12px;" ${myTeam.plata < 1000 ? 'disabled' : ''} onclick="socket.emit('buyCoin')">🪙 Comprar Moneda ($1000)</button>` : ''}
+          ${isInicio ? `<label>Caíste en INICIO: elegí modalidad</label><select id="chosenCat" onchange="updateBetUI()"><option value="SECUENCIA">Secuencia</option><option value="ASOCIACION">Asociación</option><option value="EN_COMUN">En Común</option><option value="APROXIMACION">Aproximación</option></select>` : `<p style="margin-bottom:8px;">Modalidad: <strong>${effectiveCat}</strong></p>`}
+          <div id="rivalBlock" style="${effectiveCat === 'APROXIMACION' ? 'display:none;' : ''}"><label>Elegí rival</label><select id="rivalSelect" onchange="updateBetUI()">${rivals.map(r => `<option value="${r.id}" data-plata="${r.plata}">${r.name} ($${r.plata})</option>`).join('')}</select></div>
+          <label>Apuesta (Máx $${tile.maxBet})</label><div class="range-val" id="betVal">$${defBet}</div>
+          <input type="range" id="betSlider" min="0" max="${maxBet}" step="50" value="${defBet}" oninput="document.getElementById('betVal').innerText='$'+this.value" />
+          <button class="btn btn-green" onclick="sendBet()">⚔️ Confirmar y Sacar Carta</button>
+        </div>
+      `;
+    } else mainHtml = `<div class="card"><p><strong>${currentTeam.name}</strong> está eligiendo rival y apuesta...</p></div>`;
+  } else if (state.phase === 'PREGUNTA' && state.currentQuestion) {
+    const q = state.currentQuestion;
+    const badges = `<div class="badges-row"><span class="pill-badge">${THEME_NAMES[q.tema] || ''}</span><span class="pill-badge">${DIFF_LABELS[q.dificultad] || ''}</span><span class="pill-badge">👥 ${q.rango || 'Todos'}</span></div>`;
+    let itemsHtml = '';
+    if (q.items) itemsHtml = `<ul class="q-list">${q.items.map((it, i) => `<li><strong>${String.fromCharCode(65 + i)}.</strong> ${it}</li>`).join('')}</ul>`;
+    else if (q.colA && q.colB) itemsHtml = `<p style="font-size:0.84rem; margin:6px 0;"><strong>Col 1:</strong> ${q.colA.join(' · ')}<br><strong>Col 2:</strong> ${q.colB.join(' · ')}</p>`;
+
+    if (state.isRivalReader) {
+      const ansText = Array.isArray(q.respuesta) ? q.respuesta.join(' | ') : q.respuesta;
+      mainHtml = `
+        <div class="card-3d-wrap"><div class="card-3d-inner ${animateCard ? 'is-flipped-back' : ''}" id="mobCard">
+          <div class="card-face card-front">
+            <h2 style="color:#6e2d1f;">¡Sos el Lector / Juez!</h2>
+            ${badges}
+            <p style="font-weight:700; margin-bottom:6px;">${q.consigna}</p>
+            ${itemsHtml}
+            <div class="answer-box"><strong>RESPUESTA CORRECTA:</strong><div>${ansText}</div></div>
+            <div class="btn-row"><button class="btn btn-green" onclick="socket.emit('judgeQuestion', { correct: true })">✅ Acertó</button><button class="btn btn-red" onclick="socket.emit('judgeQuestion', { correct: false })">❌ Falló</button></div>
+          </div>
+          <div class="card-face card-back">EL ERUDOVICH</div>
+        </div></div>`;
+    } else {
+      mainHtml = `
+        <div class="card-3d-wrap"><div class="card-3d-inner ${animateCard ? 'is-flipped-back' : ''}" id="mobCard">
+          <div class="card-face card-front">
+            <h2>${isMyTurn ? '¡Les toca responder!' : `Responde ${currentTeam.name}`}</h2>
+            ${badges}
+            <p style="font-weight:700; margin-bottom:6px;">${q.consigna}</p>
+            ${itemsHtml}
+          </div>
+          <div class="card-face card-back">EL ERUDOVICH</div>
+        </div></div>`;
+    }
+  } else if (state.phase === 'APROXIMACION_RESPUESTAS' && state.currentQuestion) {
+    const q = state.currentQuestion;
+    const alreadySent = myAproxSubmitted || (state.aproxSubmittedIds && state.aproxSubmittedIds.includes(myTeam.id));
+    mainHtml = alreadySent ? `<div class="card"><h2>✅ Respuesta enviada</h2><p>Esperando a los demás equipos...</p></div>` : `
+      <div class="card-3d-wrap"><div class="card-3d-inner ${animateCard ? 'is-flipped-back' : ''}" id="mobCard">
+        <div class="card-face card-front">
+          <h2 style="color:#8a5d00;">🟡 ¡Aproximación!</h2>
+          <div class="badges-row"><span class="pill-badge">${THEME_NAMES[q.tema] || ''}</span><span class="pill-badge">${DIFF_LABELS[q.dificultad] || ''}</span></div>
+          <p style="margin-bottom:10px; font-weight:700;">${q.consigna}</p>
+          <label style="color:#4a3b2a;">Tu estimación (${q.unidad}):</label><input type="number" step="any" id="aproxInput" placeholder="Escribí un número..." />
+          <button class="btn" onclick="sendAprox()">Enviar en Secreto</button>
+        </div>
+        <div class="card-face card-back">APROXIMACIÓN</div>
+      </div></div>`;
+  } else if (state.phase === 'APROXIMACION_REVELADA') {
+    mainHtml = isMyTurn ? `<div class="card"><h2>Resultado revelado</h2><button class="btn" onclick="socket.emit('continueAfterAprox')">Continuar</button></div>` : `<div class="card"><p>Miren los resultados en pantalla...</p></div>`;
+  } else if (state.phase === 'POST_PREGUNTA_COMPRA') {
+    mainHtml = isMyTurn ? `<div class="card"><h2>Casillero "E" (Moneda)</h2><p style="margin-bottom:10px;">¿Quieren comprar 1 moneda por $1000?</p><div class="btn-row"><button class="btn btn-purple" onclick="socket.emit('buyCoin')">🪙 Comprar</button><button class="btn btn-sec" onclick="socket.emit('skipPostBuy')">Seguir</button></div></div>` : `<div class="card"><p>${currentTeam.name} decide si compra moneda...</p></div>`;
+  }
+
+  let luckyHtml = '';
+  if (myTeam.cartasSuerte.length > 0) {
+    luckyHtml = `<div class="card"><h2>🍀 Cartas de la Suerte</h2>${myTeam.cartasSuerte.map(c => {
+      const canUseNow = isMyTurn && ((c.when === 'MY_TURN' && ['TIRAR_DADOS', 'DEFINIR_APUESTA'].includes(state.phase)) || (c.when === 'BEFORE_QUESTION' && state.phase === 'DEFINIR_APUESTA'));
+      const choosingCat = pendingCatCardUid === c.uid;
+      return `<div class="lucky-item"><strong>${c.titulo}</strong><p style="font-size:0.84rem; color:#d8c6f0; margin:4px 0 8px;">${c.desc}</p>${choosingCat ? `<div class="cat-grid"><button class="btn btn-sec btn-sm" onclick="confirmCatCard('${c.uid}', 'SECUENCIA')">Secuencia</button><button class="btn btn-sec btn-sm" onclick="confirmCatCard('${c.uid}', 'ASOCIACION')">Asociación</button><button class="btn btn-sec btn-sm" onclick="confirmCatCard('${c.uid}', 'EN_COMUN')">En Común</button><button class="btn btn-sec btn-sm" onclick="confirmCatCard('${c.uid}', 'APROXIMACION')">Aproximación</button></div>` : `<button class="btn btn-purple" style="padding:8px; font-size:0.9rem;" ${canUseNow ? '' : 'disabled'} onclick="useCard('${c.uid}', '${c.type}')">${canUseNow ? 'Usar Carta' : 'En tu turno'}</button>`}</div>`;
+    }).join('')}</div>`;
+  }
+
+  app.innerHTML = hud + miniBoardHtml + mainHtml + luckyHtml;
+  if (showBoard) requestAnimationFrame(drawMobilePasadizos);
+  if (isMyTurn && state.phase === 'DEFINIR_APUESTA') updateBetUI();
+
+  if (animateCard) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const el = document.getElementById('mobCard');
+      if (el) el.classList.remove('is-flipped-back');
+    }));
+  }
+}
+
+function join() { socket.emit('joinTeam', { name: document.getElementById('teamName').value, color: selectedColor }); }
+function updateBetUI() {
+  const myTeam = getMyTeam(); if (!myTeam) return;
+  const tile = state.board[myTeam.posicion];
+  const catSel = document.getElementById('chosenCat');
+  const cat = catSel ? catSel.value : (state.activeCategory || tile.category);
+  const rivalBlock = document.getElementById('rivalBlock');
+  if (rivalBlock) rivalBlock.style.display = cat === 'APROXIMACION' ? 'none' : 'block';
+  let maxAllowed = Math.min(tile.maxBet, myTeam.plata);
+  if (cat !== 'APROXIMACION') {
+    const rivalSel = document.getElementById('rivalSelect');
+    if (rivalSel && rivalSel.selectedOptions[0]) maxAllowed = Math.min(maxAllowed, Number(rivalSel.selectedOptions[0].dataset.plata));
+  }
+  const slider = document.getElementById('betSlider');
+  if (slider) { slider.max = maxAllowed; if (Number(slider.value) > maxAllowed) slider.value = maxAllowed; document.getElementById('betVal').innerText = '$' + slider.value; }
+}
+function sendBet() {
+  const catSel = document.getElementById('chosenCat'); const rivalSel = document.getElementById('rivalSelect'); const slider = document.getElementById('betSlider');
+  socket.emit('confirmBet', { chosenCategory: catSel ? catSel.value : null, rivalId: rivalSel ? rivalSel.value : null, betAmount: slider ? Number(slider.value) : 0 });
+}
+function sendAprox() { const val = document.getElementById('aproxInput').value; if (val !== '') { myAproxSubmitted = true; socket.emit('submitAprox', { value: val }); } }
+function useCard(uid, type) { if (type === 'CAMBIAR_CATEGORIA') { pendingCatCardUid = uid; render(); return; } socket.emit('useLuckyCard', { cardUid: uid, chosenCategory: null }); }
+function confirmCatCard(uid, chosenCategory) { pendingCatCardUid = null; socket.emit('useLuckyCard', { cardUid: uid, chosenCategory }); }
+</script>
+</body>
+</html>
